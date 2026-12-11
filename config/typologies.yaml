@@ -1,0 +1,111 @@
+typologies:
+  PAYSIM_RAPID_PASSTHROUGH_LAYERING:
+    dataset_id: paysim
+    graph_ontology: account_transfer_network
+    label: "Rapid Pass-Through / Layering Proxy"
+    description: "Transfer followed by rapid dispersion or cash-out with elevated prior-step velocity."
+    prerequisites:
+      min_risk_score: 50.0
+      allowed_tx_types: ["TRANSFER", "CASH_OUT"]
+      min_out_degree_or_amount: true
+
+  PAYSIM_SMURFING_FAN_IN_OUT:
+    dataset_id: paysim
+    graph_ontology: account_transfer_network
+    label: "Structuring / Smurfing (Fan-In / Fan-Out) Proxy"
+    description: "Concentrated multi-counterparty aggregation or dispersion across prior hourly steps."
+    prerequisites:
+      min_risk_score: 40.0
+      min_degree_threshold: 3
+
+  PAYSIM_CYCLIC_ROUND_TRIP:
+    dataset_id: paysim
+    graph_ontology: account_transfer_network
+    label: "Cyclic Account Transfer Proxy"
+    description: "Short directed return path among accounts detected in causal prior-step subgraph."
+    prerequisites:
+      min_risk_score: 45.0
+
+  ELLIPTIC_UTXO_PEELING_CHAIN:
+    dataset_id: elliptic
+    graph_ontology: transaction_dependency_graph
+    label: "UTXO Peeling / Layering Chain Proxy"
+    description: "Sequential Bitcoin transaction dependency chain exhibiting concentrated structural risk."
+    prerequisites:
+      min_risk_score: 50.0
+      min_tx_out_degree: 1
+
+  ELLIPTIC_HIGH_CENTRALITY_HUB_FLOW:
+    dataset_id: elliptic
+    graph_ontology: transaction_dependency_graph
+    label: "High-Centrality UTXO Hub Proximity Proxy"
+    description: "Transaction occupying elevated PageRank/degree centrality in causal prefix graph G<=t."
+    prerequisites:
+      min_risk_score: 50.0
+      min_local_pagerank: 0.0001
+
+disposition_policy:
+  CRITICAL:
+    min_risk_score: 85.0
+    default_action: ESCALATE_STR_REVIEW
+  HIGH:
+    min_risk_score: 65.0
+    default_action: ENHANCED_DUE_DILIGENCE
+  MEDIUM:
+    min_risk_score: 35.0
+    default_action: MONITOR
+  LOW:
+    min_risk_score: 0.0
+    default_action: DISMISS_LOW_RISK
+
+pattern_detection:
+  disclaimer: >
+    Deterministic graph patterns represent investigative heuristics and structural anomalies only.
+    Detection of layering, smurfing, cycles, fan-in/fan-out hubs, or rapid transfers does NOT
+    constitute proof of money laundering.
+  complexity_limits:
+    max_nodes_evaluated: 150          # Bounded k-hop subgraph cap to prevent exponential graph walks
+    max_cycle_length: 4               # Caps bounded simple cycle search at length <= 4
+    max_cycles_returned: 20           # Stops cycle enumeration after bounded finding budget
+    max_chain_hops: 5                 # Max path depth in bounded DFS layering chain detection
+    max_chains_returned: 25           # Caps layering chain enumeration on dense subgraphs
+  paysim:
+    layering:
+      min_chain_edges: 2              # >= 2 sequential transfers (A -> B -> C) with monotonic steps
+      min_chain_amount: 1000.0        # Excludes trivial low-value micro-payments
+      max_step_gap_per_hop: 24        # Successive hops occur within <= 24 hourly steps
+    smurfing:
+      min_split_count: 3              # >= 3 structured transfers touching same counterparty in window
+      max_single_tx_amount: 10000.0   # Reporting-threshold structuring proxy ceiling per leg
+      min_total_structured_amount: 5000.0
+      window_hours: 24
+    circular:
+      min_cycle_edges: 2              # Directed return path of length 2..max_cycle_length
+      min_cycle_total_amount: 500.0
+    fan_in:
+      min_in_degree: 3                # Concentrating hub receiving >= 3 inbound transfers
+      min_unique_sources: 3
+      min_total_inbound_amount: 2000.0
+    fan_out:
+      min_out_degree: 3               # Distributing hub sending >= 3 outbound transfers
+      min_unique_targets: 3
+      min_total_outbound_amount: 2000.0
+    rapid_transfers:
+      min_burst_count: 3              # >= 3 transfers involving an account inside burst_window_hours
+      burst_window_hours: 6
+      rapid_passthrough_max_hours: 12 # Inbound -> outbound turnaround within <= 12h
+  elliptic:
+    layering:
+      min_chain_edges: 2              # >= 2 sequential causal UTXO dependencies tx1 -> tx2 -> tx3 in G<=t
+      min_chain_span_steps: 0
+    smurfing:
+      min_split_count: 3              # >= 3 UTXO flow legs converging/splitting within short discrete span
+      window_steps: 2                 # Discrete Elliptic snapshot span (<= 2 time_steps)
+    circular:
+      min_cycle_edges: 2              # Directed return path within causal dependency subgraph
+    fan_in:
+      min_in_degree: 3                # High UTXO consolidation transaction (>= 3 predecessors)
+    fan_out:
+      min_out_degree: 3               # High UTXO dispersion transaction (>= 3 successors)
+    rapid_transfers:
+      min_burst_edges: 3              # >= 3 intra-timestep edges (step_span == 0) around a transaction hub

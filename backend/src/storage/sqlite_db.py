@@ -1,0 +1,130 @@
+"""SQLite WAL-mode operational, case, audit, and isolated evaluation-label schema."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+SCHEMA_DDL = """
+CREATE TABLE IF NOT EXISTS datasets_registry (
+    dataset_id          TEXT PRIMARY KEY,
+    graph_ontology      TEXT NOT NULL,
+    file_sha256         TEXT NOT NULL,
+    file_checksums_json TEXT NOT NULL,
+    raw_record_count    INTEGER NOT NULL,
+    train_cutoff        INTEGER NOT NULL,
+    val_cutoff          INTEGER NOT NULL,
+    proxy_caveat        TEXT NOT NULL,
+    ingested_at         TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scored_records (
+    dataset_id              TEXT NOT NULL,
+    record_id               TEXT NOT NULL,
+    split                   TEXT NOT NULL,
+    temporal_index          INTEGER NOT NULL,
+    entity_focus_label      TEXT NOT NULL,
+    model_run_id            TEXT NOT NULL,
+    feature_track           TEXT NOT NULL,
+    raw_probability         REAL NOT NULL,
+    calibrated_probability  REAL NOT NULL,
+    risk_score              REAL NOT NULL,
+    risk_tier               TEXT NOT NULL,
+    graph_contrib_ratio     REAL NOT NULL,
+    shap_summary_json       TEXT NOT NULL,
+    scored_at               TEXT NOT NULL,
+    PRIMARY KEY (dataset_id, record_id, model_run_id)
+);
+CREATE INDEX IF NOT EXISTS idx_scored_queue
+    ON scored_records (dataset_id, risk_score DESC, split, risk_tier);
+
+-- Dedicated ground-truth table accessed ONLY by EvaluationLabelRepository.
+-- Operational scoring, case endpoints, and LangGraph agents have zero access to this table.
+CREATE TABLE IF NOT EXISTS evaluation_labels (
+    dataset_id              TEXT NOT NULL,
+    record_id               TEXT NOT NULL,
+    split                   TEXT NOT NULL,
+    proxy_ground_truth      TEXT NOT NULL,
+    label_source            TEXT NOT NULL,
+    created_at              TEXT NOT NULL,
+    PRIMARY KEY (dataset_id, record_id)
+);
+CREATE INDEX IF NOT EXISTS idx_eval_labels_split
+    ON evaluation_labels (dataset_id, split, proxy_ground_truth);
+
+CREATE TABLE IF NOT EXISTS investigations (
+    investigation_id        TEXT PRIMARY KEY,
+    dataset_id              TEXT NOT NULL,
+    record_id               TEXT NOT NULL,
+    model_run_id            TEXT NOT NULL,
+    execution_mode          TEXT NOT NULL,
+    status                  TEXT NOT NULL,
+    grounding_verified      INTEGER NOT NULL,
+    grounding_warnings_json TEXT NOT NULL,
+    recommended_action      TEXT NOT NULL,
+    final_report_json       TEXT NOT NULL,
+    analyst_disposition     TEXT,
+    analyst_notes           TEXT,
+    created_at              TEXT NOT NULL,
+    updated_at              TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_inv_record
+    ON investigations (dataset_id, record_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS agent_execution_traces (
+    trace_id            TEXT PRIMARY KEY,
+    investigation_id    TEXT NOT NULL REFERENCES investigations(investigation_id) ON DELETE CASCADE,
+    step_order          INTEGER NOT NULL,
+    agent_name          TEXT NOT NULL,
+    iteration           INTEGER NOT NULL DEFAULT 1,
+    input_digest_json   TEXT NOT NULL,
+    output_payload_json TEXT NOT NULL,
+    latency_ms          REAL NOT NULL,
+    token_usage_json    TEXT,
+    created_at          TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    event_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor            TEXT NOT NULL,
+    action           TEXT NOT NULL,
+    dataset_id       TEXT,
+    record_id        TEXT,
+    investigation_id TEXT,
+    details_json     TEXT NOT NULL,
+    created_at       TEXT NOT NULL
+);
+"""
+
+
+def connect_sqlite(db_path: Path) -> sqlite3.Connection:
+    """Create a configured SQLite connection with WAL mode and foreign keys enabled."""
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path), timeout=5.0, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 5000;")
+    conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA foreign_keys = ON;")
+    return conn
+
+
+@contextmanager
+def sqlite_session(db_path: Path) -> Iterator[sqlite3.Connection]:
+    """Context manager yielding a transactional SQLite connection."""
+    conn = connect_sqlite(db_path)
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def initialize_database(db_path: Path) -> None:
+    """Create all operational, audit, and isolated evaluation-label tables if absent."""
+    with sqlite_session(db_path) as conn:
+        conn.executescript(SCHEMA_DDL)

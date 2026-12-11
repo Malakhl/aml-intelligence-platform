@@ -1,0 +1,95 @@
+paysim:
+  dataset_id: paysim
+  graph_ontology: account_transfer_network
+  prediction_unit: transfer_edge
+  operational_mode: pre_transaction_strict_prior_step
+  kaggle_dataset_slug: ealaxi/paysim1
+  default_filename: PS_20174392719_1491204439457_log.csv
+  expected_sha256: null
+  required_columns:
+    - step
+    - type
+    - amount
+    - nameOrig
+    - oldbalanceOrg
+    - newbalanceOrig
+    - nameDest
+    - oldbalanceDest
+    - newbalanceDest
+    - isFraud
+    - isFlaggedFraud
+  valid_tx_types:
+    - CASH_IN
+    - CASH_OUT
+    - DEBIT
+    - PAYMENT
+    - TRANSFER
+  splits:
+    train_end_step: 450
+    val_end_step: 590
+    test_start_step: 591
+  causal_windows_hours:
+    - 6
+    - 24
+    - 72
+  feature_tracks:
+    paysim_pre_tx_causal:
+      excluded_columns:
+        - isFraud
+        - isFlaggedFraud
+        - newbalanceOrig
+        - newbalanceDest
+    paysim_full_record:
+      excluded_columns:
+        - isFraud
+        - isFlaggedFraud
+  proxy_label_column: isFraud
+  rule_baseline_column: isFlaggedFraud
+  label_semantics_disclaimer: >
+    PaySim isFraud marks simulated account-takeover/cash-out fraud scenarios and is NOT
+    a confirmed Anti-Money Laundering (AML) label. Risk scores represent behavioral proxy
+    indicators only.
+
+elliptic:
+  dataset_id: elliptic
+  graph_ontology: transaction_dependency_graph
+  prediction_unit: transaction_node
+  operational_mode: end_of_timestep_batch
+  kaggle_dataset_slug: ellipticco/elliptic-data-set
+  files:
+    features: elliptic_txs_features.csv
+    classes: elliptic_txs_classes.csv
+    edgelist: elliptic_txs_edgelist.csv
+  expected_sha256:
+    features: null
+    classes: null
+    edgelist: null
+  schema:
+    features_has_header: false
+    expected_canonical_column_count: 167
+    tx_id_col_index: 0
+    time_step_col_index: 1
+    local_feature_count: 94          # feat_1 (time_step) + feat_2..feat_94 (93 anonymized local features)
+    neighbor_agg_feature_count: 72   # feat_95..feat_166 (72 anonymized 1-hop aggregated features)
+    min_time_step: 1
+    max_time_step: 49
+    classes_columns:
+      - txId
+      - class
+    valid_class_values:
+      - "1"
+      - "2"
+      - "unknown"
+    edgelist_columns:
+      - txId1
+      - txId2
+    duplicate_edge_policy: fail_fast
+  splits:
+    train_end_step: 29
+    val_end_step: 34
+    test_start_step: 35
+    test_end_step: 49
+  label_semantics_disclaimer: >
+    Elliptic illicit labels reflect entities attributed to diverse cybercrimes and are NOT
+    proof of money laundering. Unknown nodes (~77%) are never converted to licit and remain
+    active in causal graph topology. Evaluation represents batch end-of-timestep detection.

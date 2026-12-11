@@ -1,0 +1,54 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Raw, processed, artifact & database data (never commit datasets or local DBs)
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/paysim/
+!data/raw/elliptic/
+data/raw/paysim/*
+!data/raw/paysim/.gitkeep
+data/raw/elliptic/*
+!data/raw/elliptic/.gitkeep
+
+data/processed/*
+!data/processed/.gitkeep
+data/artifacts/*
+!data/artifacts/.gitkeep
+data/db/*
+!data/db/.gitkeep
+data/fixtures/*
+!data/fixtures/.gitkeep
+
+# MLflow local runs
+mlruns/
+mlartifacts/
+
+# Frontend (local npm.cmd development)
+frontend/node_modules/
+frontend/dist/
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db
+
+# Large datasets & local artifacts
+data/

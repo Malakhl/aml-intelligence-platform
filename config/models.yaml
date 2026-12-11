@@ -1,0 +1,39 @@
+random_seed: 42
+
+imbalance:
+  strategy: cost_sensitive
+  calibration_methods:
+    - isotonic
+    - sigmoid
+  selection_metric: pr_auc
+  calibration_metric: brier_score
+  fixed_fpr_targets:
+    - 0.005
+    - 0.01
+    - 0.02
+  top_k_budgets:
+    - 50
+    - 100
+    - 250
+
+baselines:
+  logistic_regression:
+    class_weight: balanced
+    max_iter: 1000
+    solver: lbfgs
+
+xgboost:
+  n_estimators: 300
+  max_depth: 6
+  learning_rate: 0.05
+  subsample: 0.8
+  colsample_bytree: 0.8
+  min_child_weight: 5
+  eval_metric: aucpr
+  tree_method: hist
+  early_stopping_rounds: 30
+
+risk_tiers:
+  low_max: 35.0
+  medium_max: 65.0
+  high_max: 85.0

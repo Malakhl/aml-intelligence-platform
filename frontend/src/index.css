@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: #050b16;
+    color: #e2e8f0;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #091224;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #1e3054;
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #334e80;
+  }
+}
+
+.panel-card {
+  @apply rounded-xl border border-slate-800/80 bg-navy-900/90 shadow-lg shadow-black/30 backdrop-blur;
+}
+
+.panel-header {
+  @apply border-b border-slate-800/80 px-4 py-3 flex items-center justify-between gap-3;
+}
