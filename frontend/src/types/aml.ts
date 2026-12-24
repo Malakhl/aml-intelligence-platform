@@ -593,6 +593,8 @@ export interface DispositionRequest {
   disposition: DispositionStatus;
   notes: string;
   actor: string;
+  /** `updated_at` of the copy the analyst looked at. The API answers 409 if it changed since. */
+  expected_updated_at?: string;
 }
 
 export interface SarReportListItem {

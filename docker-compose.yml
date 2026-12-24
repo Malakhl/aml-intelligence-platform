@@ -2,6 +2,7 @@
 # Full Stack Deployment Compose (Phase 08)
 # - Preserves existing Neo4j named volumes and healthchecks (`aml-neo4j`)
 # - Zero hardcoded secrets (environment-driven from `.env`)
+# - Ports are published on 127.0.0.1 only; BIND_ADDRESS changes that on purpose
 # - Optional `mlops` profile for standalone MLflow UI/tracking server
 # ==============================================================================
 
@@ -11,8 +12,8 @@ services:
     container_name: aml-neo4j
     restart: unless-stopped
     ports:
-      - "${NEO4J_HTTP_PORT:-7474}:7474"
-      - "${NEO4J_BOLT_PORT:-7687}:7687"
+      - "${BIND_ADDRESS:-127.0.0.1}:${NEO4J_HTTP_PORT:-7474}:7474"
+      - "${BIND_ADDRESS:-127.0.0.1}:${NEO4J_BOLT_PORT:-7687}:7687"
     environment:
       NEO4J_AUTH: "${NEO4J_USER:?NEO4J_USER must be set in .env}/${NEO4J_PASSWORD:?NEO4J_PASSWORD must be set in .env}"
       NEO4J_server_memory_heap_initial__size: "${NEO4J_HEAP_INITIAL:-1G}"
@@ -27,9 +28,10 @@ services:
       test:
         [
           "CMD-SHELL",
-          'cypher-shell -a bolt://localhost:7687 -u "$${NEO4J_AUTH%%/*}" -p "$${NEO4J_AUTH#*/}" "RETURN 1 AS ok;" >/dev/null 2>&1 || exit 1'
+          "wget -qO- http://127.0.0.1:7474/ | grep -q bolt_direct || exit 1"
         ]
-      interval: 10s
+      # Plain HTTP: cypher-shell starts a JVM on every check and times out on a busy machine.
+      interval: 15s
       timeout: 5s
       retries: 10
       start_period: 30s
@@ -43,7 +45,7 @@ services:
     profiles: ["mlops"]
     restart: unless-stopped
     ports:
-      - "${MLFLOW_PORT:-5000}:5000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${MLFLOW_PORT:-5000}:5000"
     volumes:
       - ./data/db:/mlflow/db
       - ./data/artifacts:/mlflow/artifacts
@@ -80,7 +82,7 @@ services:
       neo4j:
         condition: service_healthy
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8000}:8000"
     environment:
       APP_ENV: "${APP_ENV:-production}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
@@ -114,6 +116,11 @@ services:
       GEMINI_MAX_REQUESTS_PER_DAY: "${GEMINI_MAX_REQUESTS_PER_DAY:-400}"
       GEMINI_MAX_CONCURRENCY: "${GEMINI_MAX_CONCURRENCY:-1}"
       GEMINI_MAX_WAIT_SECONDS: "${GEMINI_MAX_WAIT_SECONDS:-60}"
+      LLM_NARRATIVE_ENABLED: "${LLM_NARRATIVE_ENABLED:-false}"
+      PATTERN_AGENT_MODE: "${PATTERN_AGENT_MODE:-deterministic}"
+      PATTERN_AGENT_MAX_ITERATIONS: "${PATTERN_AGENT_MAX_ITERATIONS:-5}"
+      PATTERN_AGENT_DETERMINISTIC_FALLBACK: "${PATTERN_AGENT_DETERMINISTIC_FALLBACK:-true}"
+      DB_AUTO_MIGRATE: "${DB_AUTO_MIGRATE:-false}"
       ENABLE_EVALUATION_LABEL_ENDPOINT: "${ENABLE_EVALUATION_LABEL_ENDPOINT:-false}"
       API_AUTH_KEY: "${API_AUTH_KEY:-}"
       API_CORS_ORIGINS: "${API_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}"
@@ -144,7 +151,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      - "${BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-3000}:80"
     healthcheck:
       test:
         [

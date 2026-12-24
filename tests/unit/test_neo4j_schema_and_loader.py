@@ -12,7 +12,6 @@ from core.config import Settings
 from core.exceptions import ConfigurationError, DataLeakageError
 from datasets.elliptic_adapter import EllipticAdapter
 from datasets.paysim_adapter import PaySimAdapter
-from domain.enums import DatasetId
 from generate_fixtures import generate_elliptic_fixture, generate_paysim_fixture
 from neo4j.exceptions import ServiceUnavailable
 

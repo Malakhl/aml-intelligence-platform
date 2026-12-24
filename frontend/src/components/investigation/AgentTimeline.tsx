@@ -21,8 +21,17 @@ export function AgentTimeline({
   executionMode?: string;
 }): React.ReactElement {
   const completedByAgent = new Map<string, { latencyMs: number; iteration: number }>();
+  const providerByAgent = new Map<string, string>();
 
   for (const t of traces) {
+    const provider = t.token_usage?.actual_provider;
+    const model = t.token_usage?.model;
+    if (typeof provider === "string" && provider) {
+      providerByAgent.set(
+        t.agent_name,
+        typeof model === "string" && model && model !== provider ? `${provider} / ${model}` : provider,
+      );
+    }
     completedByAgent.set(t.agent_name, { latencyMs: t.latency_ms, iteration: t.iteration });
   }
   const startedAgents = new Set<string>();
@@ -81,9 +90,14 @@ export function AgentTimeline({
                 {done
                   ? `${done.latencyMs.toFixed(1)} ms (iter ${done.iteration})`
                   : running
-                    ? "Streaming SSE..."
+                    ? "Loading recorded step..."
                     : "Pending"}
               </div>
+              {done && (
+                <div className="mt-1 break-words font-mono text-[11px] text-slate-400">
+                  provider: {providerByAgent.get(agent.name) ?? "not recorded"}
+                </div>
+              )}
             </div>
           );
         })}

@@ -271,6 +271,7 @@ class DispositionRequest(StrictBaseModel):
     disposition: DispositionStatus
     notes: str = Field(default="", max_length=4000)
     actor: str = Field(default="analyst", min_length=1, max_length=120)
+    expected_updated_at: str | None = Field(default=None, max_length=64)
 
 
 class SarReportListItem(StrictBaseModel):

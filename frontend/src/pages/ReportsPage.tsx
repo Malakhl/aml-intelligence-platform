@@ -239,6 +239,69 @@ export function ReportsPage(): React.ReactElement {
                         ))}
                       </ul>
                     </div>
+                    <div data-testid="sar-export-check">
+                      <h4 className="font-semibold text-slate-200">Second check at export</h4>
+                      <p
+                        className={`mt-0.5 ${
+                          sar.case_file.export_check.passed ? "text-emerald-300" : "text-amber-200"
+                        }`}
+                      >
+                        {sar.case_file.export_check.passed
+                          ? "The stored report still matches the evidence recomputed for this export."
+                          : "The stored report did not pass the check against recomputed evidence."}
+                      </p>
+                      {sar.case_file.export_check.issues.length > 0 && (
+                        <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-amber-200">
+                          {sar.case_file.export_check.issues.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    {sar.case_file.key_tables.map((table) => (
+                      <div key={table.title} data-testid="sar-key-table">
+                        <h4 className="font-semibold text-slate-200">{table.title}</h4>
+                        <div className="mt-1 overflow-x-auto rounded border border-slate-800">
+                          <table className="w-full text-left font-mono text-[11px]">
+                            <thead className="bg-navy-950 text-slate-400">
+                              <tr>
+                                {table.columns.map((column) => (
+                                  <th key={column} className="px-2 py-1 font-medium">
+                                    {column}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-800 text-slate-300">
+                              {table.rows.map((row, rowIndex) => (
+                                <tr key={rowIndex}>
+                                  {row.map((cell, cellIndex) => (
+                                    <td key={cellIndex} className="px-2 py-1 align-top">
+                                      {cell}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        {table.total_rows > table.rows.length && (
+                          <p className="mt-0.5 text-slate-400">
+                            {table.rows.length} of {table.total_rows} rows shown.
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                    {sar.case_file.information_not_in_dataset.length > 0 && (
+                      <div>
+                        <h4 className="font-semibold text-slate-200">Information not in the dataset</h4>
+                        <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-slate-300">
+                          {sar.case_file.information_not_in_dataset.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 )}
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -17,17 +16,14 @@ import xgboost as xgb
 from core.config import Settings
 from core.exceptions import (
     ProvenanceMismatchError,
-    ScoringResourceUnavailableError,
 )
 from domain.enums import DatasetId
-from ml import model_cache, scoring as scoring_module
 from ml.model_cache import (
     clear_model_cache,
     clear_shap_cache,
-    sha256_file,
 )
 from xai.shap_engine import get_cached_tree_explainer
-from ml.provenance import read_paysim_manifest, verify_elliptic_identity, verify_paysim_provenance
+from ml.provenance import verify_elliptic_identity, verify_paysim_provenance
 from ml.split_resolution import resolve_record_split
 from ml.trainer import load_trained_bundle
 from xai.shap_engine import explain_xgboost_batch

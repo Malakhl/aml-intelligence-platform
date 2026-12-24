@@ -14,6 +14,7 @@ import { OverviewPage } from "../pages/OverviewPage";
 import { ErrorAlert } from "../components/common/ErrorAlert";
 import { GraphExplorer } from "../components/graph/GraphExplorer";
 import { AgentTimeline } from "../components/investigation/AgentTimeline";
+import { DispositionPanel } from "../components/investigation/DispositionPanel";
 import { EvidenceGroundingBadge } from "../components/investigation/EvidenceGroundingBadge";
 import { SarExportButtons } from "../components/reports/SarExportButtons";
 import { ShapWaterfallChart } from "../components/xai/ShapWaterfallChart";
@@ -151,8 +152,10 @@ const SAMPLE_SAR: StructuredSarReport = {
       evidence: [],
     },
     export_check: { passed: true, stored_as_verified: true, issues: [] },
-    key_tables: [],
-    information_not_in_dataset: [],
+    key_tables: [
+      { title: "Key transfers", columns: ["From", "Amount"], rows: [["C_origin", "181.00"]], total_rows: 7 },
+    ],
+    information_not_in_dataset: ["Customer identity"],
     review_checklist: ["Collect the missing information."],
   },
   header: {
@@ -497,6 +500,10 @@ describe("AML Intelligence Dashboard Phase 07 Tests", () => {
     expect(explanation).toHaveTextContent("Written from evidence computed again.");
     expect(explanation).toHaveTextContent("The transaction had 2 incoming links.");
     expect(explanation).toHaveTextContent("Collect the missing information.");
+    expect(screen.getByTestId("sar-export-check")).toHaveTextContent("still matches the evidence");
+    expect(screen.getByTestId("sar-key-table")).toHaveTextContent("C_origin");
+    expect(screen.getByTestId("sar-key-table")).toHaveTextContent("1 of 7 rows shown.");
+    expect(explanation).toHaveTextContent("Customer identity");
     expect(screen.getByText(/Raw Quantitative Evidence/i)).toBeInTheDocument();
     expect(screen.getByText(/Verified Grounded Claims & AI-Compiled Narrative/i)).toBeInTheDocument();
 
@@ -1003,5 +1010,55 @@ describe("AML Intelligence Dashboard Phase 07 Tests", () => {
     expect(screen.getByTestId("reflection-trace-panel")).toHaveTextContent("V1 (iter 1 / max_retries 1)");
     expect(screen.getByTestId("reflection-trace-panel")).toHaveTextContent("V2 (iter 2 / max_retries 1)");
     expect(screen.getByTestId("reflection-trace-panel")).toHaveTextContent("Verifier: PASS");
+  });
+});
+
+describe("audit follow-up", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows which provider answered for each agent", () => {
+    const trace = {
+      trace_id: "t1",
+      investigation_id: "inv_1",
+      step_order: 1,
+      iteration: 1,
+      input_digest: {},
+      output_payload: {},
+      latency_ms: 10,
+      created_at: "2026-12-24T00:00:00Z",
+    };
+    render(
+      <AgentTimeline
+        traces={[
+          { ...trace, agent_name: "triage_agent", token_usage: { actual_provider: "gemini", model: "m1" } },
+          { ...trace, trace_id: "t2", agent_name: "compliance_agent", token_usage: null },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId("agent-timeline")).toHaveTextContent("provider: gemini / m1");
+    expect(screen.getByTestId("agent-timeline")).toHaveTextContent("provider: not recorded");
+  });
+
+  it("sends the version the analyst saw, then the new one after saving", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ investigation_id: "inv_1", updated_at: "v2" });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<DispositionPanel investigationId="inv_1" updatedAt="v1" />);
+    const save = () => screen.getByRole("button");
+    await user.click(save());
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    await waitFor(() => expect(save()).toBeEnabled());
+    await user.click(save());
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies.map((b) => b.expected_updated_at)).toEqual(["v1", "v2"]);
   });
 });

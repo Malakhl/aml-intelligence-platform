@@ -7,14 +7,13 @@ import hashlib
 from pathlib import Path
 
 import pandas as pd
-import pytest
 
 from core.config import Settings
 from datasets.elliptic_adapter import EllipticAdapter
 from datasets.paysim_adapter import PaySimAdapter
 from features.elliptic_features import engineer_elliptic_features_df
 from features.paysim_features import engineer_paysim_features_df, get_paysim_feature_columns
-from generate_fixtures import generate_elliptic_fixture, generate_paysim_fixture
+from generate_fixtures import generate_elliptic_fixture
 from graph.networkx_builder import build_elliptic_causal_subgraph, build_paysim_causal_subgraph
 
 _FILE_SHA = hashlib.sha256(b"leakage-test-file").hexdigest()

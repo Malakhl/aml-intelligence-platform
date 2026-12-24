@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-import json
 import sqlite3
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable, Sequence
+from typing import Any
 
-import pytest
 
-from agents.sar_react_agent import SarReActResult, run_sar_react_agent
+from agents.sar_react_agent import SarReActResult
 from agents.verifier import compute_report_hash
 from core.config import Settings
-from core.exceptions import ProviderConfigError
 from domain.enums import DatasetId, RiskTier
 from storage.repositories import InvestigationRepository
 from storage.sqlite_db import initialize_database, sqlite_session

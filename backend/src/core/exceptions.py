@@ -11,6 +11,10 @@ class ConfigurationError(AMLPlatformError):
     """Raised when required environment configuration or credentials are missing or invalid."""
 
 
+class StaleInvestigationError(AMLPlatformError):
+    """Raised when an analyst decision is based on an outdated copy of an investigation."""
+
+
 class DatasetIntegrityError(AMLPlatformError):
     """Raised when raw datasets fail existence, schema, duplicate-edge, or checksum checks."""
 

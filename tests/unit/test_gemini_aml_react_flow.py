@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Callable
 
 import httpx
 import pytest
@@ -18,8 +18,6 @@ from agents.aml_tools import _unverified_persistence_reason
 from agents.pattern_react_agent import PatternAnalysisResult, run_pattern_react_agent
 from agents.providers.base import (
     BaseLLMProvider,
-    ConversationMessage,
-    ToolChoice,
 )
 from agents.providers.failover import FailoverLLMProvider
 from agents.providers.gemini_adapter import GeminiLLMProvider
@@ -35,7 +33,7 @@ from agents.state import (
 )
 from agents.verifier import compute_report_hash
 from core.config import Settings
-from core.exceptions import ProviderConfigError, ProviderRateLimitError
+from core.exceptions import ProviderRateLimitError
 from domain.enums import DatasetId, GraphOntology
 from graph.pattern_detector import PatternDetectionFinding, PatternDetectionReport, PatternType
 

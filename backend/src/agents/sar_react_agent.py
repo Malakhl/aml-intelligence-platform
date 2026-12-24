@@ -11,7 +11,7 @@ from __future__ import annotations
 import copy
 import json
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from functools import partial
 from typing import Any, Literal
 
@@ -26,12 +26,7 @@ from agents.aml_tools import (
 )
 from agents.providers.base import (
     BaseLLMProvider,
-    ConversationMessage,
-    ToolCall,
-    ToolCompletionResult,
     ToolDefinition,
-    normalize_tool_definitions,
-    validate_tool_arguments,
 )
 from agents.react_runtime import ReActResult, ReActRuntime, ReActTool
 from agents.state import InvestigationReport
@@ -760,7 +755,6 @@ def run_sar_react_agent(
     final_report_hash = compute_report_hash(parsed_report) if parse_ok else None
     validation_result: dict[str, Any] | None = None
     validation_source: str | None = None
-    revalidation_required = False
     revalidation_reason: str | None = None
     saw_llm_validation = False
     if parse_ok and final_report_hash is not None:
@@ -786,7 +780,6 @@ def run_sar_react_agent(
     post_loop_validation_executed = False
     if parse_ok and final_report_hash is not None and validation_result is None:
         post_loop_validation_executed = True
-        revalidation_required = True
         revalidation_reason = (
             "report_hash_mismatch_or_invalid_binding"
             if saw_llm_validation

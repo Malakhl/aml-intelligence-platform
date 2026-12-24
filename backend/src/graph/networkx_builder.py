@@ -10,13 +10,11 @@ import networkx as nx
 import pandas as pd
 import pyarrow.parquet as pq
 
-from core.exceptions import ConfigurationError, DataLeakageError, ProvenanceMismatchError
+from core.exceptions import ConfigurationError
 from domain.enums import DatasetId
 from ml.provenance import verify_elliptic_identity, verify_paysim_provenance
 from ml.split_resolution import (
-    resolve_record_across_splits,
     resolve_record_split,
-    resolve_split_record,
 )
 from datasets._split_utils import assert_columns_absent
 from domain.contracts import (

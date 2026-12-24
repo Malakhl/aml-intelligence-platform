@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     data_artifacts_dir: Path = Path("data/artifacts")
     data_reports_dir: Path = Path("data/artifacts/reports")
     sqlite_db_path: Path = Path("data/db/aml_ops.db")
+    # When false, the API refuses to start instead of adding columns to an existing database.
+    db_auto_migrate: bool = False
     config_dir: Path = Path("config")
     paysim_raw_filename: str | None = None
 

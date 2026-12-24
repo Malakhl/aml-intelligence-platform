@@ -36,12 +36,10 @@ from ml.baselines import (
     train_logistic_regression,
     train_random_forest,
 )
-from ml.calibration import ProbabilityCalibrator, calibrated_prob_to_risk_score
+from ml.calibration import ProbabilityCalibrator
 from ml.model_cache import (
     _model_cache_lock,
-    clear_model_cache,
     get_model_cache_entry,
-    get_model_info,
     register_model_info,
     set_model_cache_entry,
     sha256_file,

@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import Field, field_validator
 
-from core.exceptions import DataLeakageError
+from core.exceptions import DataLeakageError, StaleInvestigationError
 from domain.contracts import EvaluationLabelAuditDTO, StrictBaseModel, validate_sha256_hex
 from domain.enums import DataSplit, DatasetId, DispositionStatus, ExecutionMode, GraphOntology
 from storage.sqlite_db import sqlite_session
@@ -863,20 +863,31 @@ class InvestigationRepository:
         disposition: str,
         notes: str = "",
         actor: str = "analyst",
+        expected_updated_at: str | None = None,
     ) -> dict[str, Any] | None:
-        """Record human-in-the-loop analyst disposition & append an audit log entry."""
+        """Record human-in-the-loop analyst disposition & append an audit log entry.
+
+        With `expected_updated_at`, raise `StaleInvestigationError` if someone saved in between.
+        """
         if disposition not in _VALID_DISPOSITIONS:
             raise ValueError(
                 f"Invalid analyst disposition '{disposition}'. Must be one of {sorted(_VALID_DISPOSITIONS)}."
             )
         now = utc_now_iso()
         with sqlite_session(self.db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE;")
             row = conn.execute(
-                "SELECT dataset_id, record_id FROM investigations WHERE investigation_id = ?;",
+                "SELECT dataset_id, record_id, analyst_disposition, updated_at "
+                "FROM investigations WHERE investigation_id = ?;",
                 (investigation_id,),
             ).fetchone()
             if row is None:
                 return None
+            if expected_updated_at is not None and row["updated_at"] != expected_updated_at:
+                raise StaleInvestigationError(
+                    f"Investigation '{investigation_id}' was changed by someone else. "
+                    "Reload it before saving the decision."
+                )
             conn.execute(
                 """
                 UPDATE investigations
@@ -897,7 +908,13 @@ class InvestigationRepository:
                     row["dataset_id"],
                     row["record_id"],
                     investigation_id,
-                    json.dumps({"disposition": disposition, "notes": notes}),
+                    json.dumps(
+                        {
+                            "disposition": disposition,
+                            "previous_disposition": row["analyst_disposition"],
+                            "notes": notes,
+                        }
+                    ),
                     now,
                 ),
             )

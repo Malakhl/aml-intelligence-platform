@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from core.config import Settings
-from core.exceptions import ConfigurationError, DatasetIntegrityError, ModelBundleNotFoundError
+from core.exceptions import DatasetIntegrityError, ModelBundleNotFoundError
 from datasets.acquisition import compute_file_sha256
 from datasets.elliptic_adapter import (
     ELLIPTIC_FORBIDDEN_SPLIT_COLUMNS,

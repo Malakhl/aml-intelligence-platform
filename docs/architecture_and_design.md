@@ -12,7 +12,7 @@
 2. **Causal Anti-Leakage Feature Engineering**: Extract temporal behavioral and structural graph features strictly respecting causality ($t_{\text{feature}} \le t_{\text{event}}$), preserving unlabeled (`unknown`) nodes in the Elliptic graph structure while excluding them from supervised loss.
 3. **Class-Imbalance-Aware & Calibrated ML**: Train and benchmark baselines and XGBoost classifiers using cost-sensitive learning, chronological validation thresholding, probability calibration, and imbalance-appropriate metrics (PR-AUC, Recall@Fixed-FPR, Precision@Top-K, Brier score).
 4. **Local & Global Explainability (SHAP)**: Provide exact `TreeExplainer` attributions for every score, split cleanly into domain/tabular vs. graph-topology contributions, using strictly honest feature descriptions (never fabricating meanings for Elliptic anonymized features `feat_2..feat_166`).
-5. **Four-Agent Investigation Pipeline (LangGraph)**: Automate triage, XAI attribution grounding, typology/compliance mapping, and verified narrative synthesis using **Ollama** as the primary local LLM provider, **OpenAI** as an optional separate adapter, and a fully functional **deterministic offline mode** so core graph/ML pipelines and all automated tests run without any LLM connection.
+5. **Four-Agent Investigation Pipeline (LangGraph)**: Automate triage, XAI attribution grounding, typology/compliance mapping, and verified narrative synthesis using **Gemini** as the LLM provider in use, **Ollama** and **OpenAI** as optional adapters, and a fully functional **deterministic offline mode** so core graph/ML pipelines and all automated tests run without any LLM connection.
 6. **Interactive Investigator Workbench**: Deliver a FastAPI REST/SSE backend and a React + TypeScript + Tailwind CSS frontend featuring ontology-aware **Cytoscape.js** subgraph inspection, **Recharts** XAI/evaluation visualizations, and human-in-the-loop case disposition.
 7. **MLOps, Dataset Governance & Reproducibility**: Provide safe manual and optional explicit-opt-in Kaggle dataset acquisition with dynamic schema/integrity/checksum verification (never auto-downloading or committing raw data), prepare **MLflow** configuration in Phase 01 (with the tracking server provisioned in the MLOps/modeling stage), provision **Neo4j** cleanly via **Docker Compose**, enforce Pydantic v2 data contracts, and verify behavior with **Pytest**.
 
@@ -97,7 +97,7 @@ flowchart TB
 | `src/features/` (`paysim_features.py`, `elliptic_features.py`) | Causal temporal velocity/balance/flow features + NetworkX topology extraction | Never access target labels (`isFraud`, `class`) or future timestamps ($t' > t$) |
 | `src/ml/` (`trainer.py`, `calibration.py`, `evaluator.py`) | Baselines, XGBoost training, `scale_pos_weight`, probability calibration, MLflow logging | Never fit scalers/calibrators/thresholds on test splits or depend on LLM services |
 | `src/xai/shap_engine.py` | `TreeExplainer` local attributions, global feature group breakdown, semantic dictionary | Never invent human-readable meanings for Elliptic anonymized features `feat_2..feat_166` |
-| `src/agents/` (`providers/*`, `nodes/*.py`, `graph.py`, `verifier.py`) | 4-agent LangGraph investigation orchestration, Ollama/OpenAI/Deterministic providers, groundedness gate | Never fabricate IDs, scores, ground-truth labels, or unsupported regulatory determinations |
+| `src/agents/` (`providers/*`, `nodes/*.py`, `graph.py`, `verifier.py`) | 4-agent LangGraph investigation orchestration, Gemini/Ollama/OpenAI/Deterministic providers, groundedness gate | Never fabricate IDs, scores, ground-truth labels, or unsupported regulatory determinations |
 | `src/reporting/sar_exporter.py` | Structured SAR investigation export in JSON, HTML (Jinja2), and PDF formats | Never export unverified ground-truth evaluation labels inside operational SAR reports |
 | `src/reporting/sar_case_file.py` | Case explanation, second verification at export, key network tables, and analyst checklist for the SAR | Never call an LLM or change the stored investigation |
 | `src/agents/evidence_review.py` | Finds evidence an agent left out and free text it invented; sends it through the bounded retry loop | Never accept text that the case evidence does not support |
@@ -174,7 +174,7 @@ aml-detection-platform/
 │       │   ├── providers/
 │       │   │   ├── base.py               # BaseLLMProvider protocol for structured JSON completion
 │       │   │   ├── deterministic.py      # Zero-dependency deterministic offline provider
-│       │   │   ├── ollama_adapter.py     # Primary local Ollama provider adapter (env-configured)
+│       │   │   ├── ollama_adapter.py     # Optional local Ollama provider adapter (env-configured)
 │       │   │   ├── openai_adapter.py     # Optional separate OpenAI adapter (env-configured)
 │       │   │   └── factory.py            # Env-driven provider selector
 │       │   ├── graph.py                  # Compiled LangGraph StateGraph + checkpointing
@@ -847,8 +847,9 @@ Rather than relying on free-text entailment heuristics, `verifier.py` enforces *
    - As a secondary safeguard only, regex/pattern checks inspect prose to catch any stray unreferenced entity IDs or contradicting numeric values.
 
 ### 7.4 LLM Provider Abstraction & Offline Decoupling (`backend/src/agents/providers/`)
-   - **Environment-Driven Provider Selection**: Controlled exclusively via `.env` (`LLM_PROVIDER=deterministic|ollama|openai`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `LLM_TEMPERATURE`, `LLM_TIMEOUT_SECONDS`). Zero API keys or model names are hardcoded in source files.
-   - **Primary Local LLM Provider (`ollama_adapter.py`)**: Uses a lightweight `httpx` JSON-schema completion adapter targeting Ollama's local `/api/chat` endpoint (`http://localhost:11434` locally or `http://host.docker.internal:11434` from containers), validating all agent outputs against Pydantic schemas.
+   - **Environment-Driven Provider Selection**: Controlled exclusively via `.env` (`LLM_PROVIDER=deterministic|gemini|ollama|openai`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `LLM_TEMPERATURE`, `LLM_TIMEOUT_SECONDS`). Zero API keys or model names are hardcoded in source files.
+   - **Gemini**: a failed or over-quota request falls back to the deterministic provider, and every trace records the provider that answered.
+   - **Local LLM Provider (`ollama_adapter.py`)**: Uses a lightweight `httpx` JSON-schema completion adapter targeting Ollama's local `/api/chat` endpoint (`http://localhost:11434` locally or `http://host.docker.internal:11434` from containers), validating all agent outputs against Pydantic schemas.
    - **Optional Separate Adapter (`openai_adapter.py`)**: Isolated adapter targeting OpenAI's `/v1/chat/completions` API only when explicitly configured via `LLM_PROVIDER=openai` and `OPENAI_API_KEY`.
    - **Deterministic Offline Mode (`deterministic.py`)**: Executes the full four-agent LangGraph graph (`triage_agent`, `explainability_agent`, `compliance_agent`, `supervisor_narrator_agent`) and groundedness `verifier.py` using deterministic rule/template synthesis over quantitative NetworkX/Neo4j subgraph stats, SHAP attributions, and `config/typologies.yaml`.
    - **Zero LLM Dependency for Core ML/Graph & CI**: Graph analytics (NetworkX, Neo4j), feature engineering, XGBoost training/calibration, SHAP explanations, and **all automated Pytest suites** run with zero LLM connection.

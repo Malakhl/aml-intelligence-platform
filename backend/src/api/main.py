@@ -36,7 +36,6 @@ from core.exceptions import (
     ModelBundleNotFoundError,
     ModelBundleValidationError,
     OntologyIsolationError,
-    ProvenanceMismatchError,
     ProviderConfigError,
     ProvenanceMismatchError,
     ScoringResourceUnavailableError,
@@ -44,7 +43,7 @@ from core.exceptions import (
     TemporalConsistencyError,
 )
 from core.logging import configure_logging, get_logger
-from storage.sqlite_db import initialize_database
+from storage.sqlite_db import prepare_database
 
 logger = get_logger(__name__)
 _SAFE_REQ_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
@@ -92,7 +91,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
         db_path = app_instance.state.settings.resolve_path(app_instance.state.settings.sqlite_db_path)
-        initialize_database(db_path)
+        prepare_database(db_path, auto_migrate=app_instance.state.settings.db_auto_migrate)
+        app_instance.state.prepared_db_path = db_path
         yield
 
     application = FastAPI(

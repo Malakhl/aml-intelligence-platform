@@ -16,16 +16,12 @@ from core.exceptions import (
     ConfigurationError,
     DataLeakageError,
     FeatureValidationError,
-    ProvenanceMismatchError,
     ScoringResourceUnavailableError,
     TemporalConsistencyError,
 )
 from ml.provenance import verify_elliptic_identity, verify_paysim_provenance
 from ml.split_resolution import (
-    ResolvedRecordSplit,
-    resolve_record_across_splits,
     resolve_record_split,
-    resolve_split_record,
 )
 from domain.contracts import (
     CanonicalRiskAssessment,
@@ -280,7 +276,6 @@ def iter_scored_records_for_split(
                 "model_run_id": model_run_id,
                 "feature_track": effective_track,
                 "feature_source_track": src_track,
-                "split": split_name,
                 "raw_probability": round(float(raw_probs[idx]), 6),
                 "calibrated_probability": round(float(cal_probs[idx]), 6),
                 "risk_score": r_score,
@@ -327,7 +322,6 @@ def score_single_record_to_assessment(
 
     id_col = "record_id" if dataset_id == DatasetId.PAYSIM else "txId"
     time_col = "step" if dataset_id == DatasetId.PAYSIM else "time_step"
-    features_dir = processed_dataset_dir / "features"
 
     focal_df: pd.DataFrame | None = None
     focal_split: str | None = None

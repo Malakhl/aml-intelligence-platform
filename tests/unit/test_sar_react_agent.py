@@ -8,7 +8,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Sequence
 
-import pytest
 
 from agents.providers.base import (
     BaseLLMProvider,

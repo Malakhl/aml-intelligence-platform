@@ -17,10 +17,12 @@ export function DispositionPanel({
   investigationId,
   initialDisposition,
   initialNotes,
+  updatedAt,
 }: {
   investigationId: string;
   initialDisposition?: string | null;
   initialNotes?: string | null;
+  updatedAt?: string;
 }): React.ReactElement {
   const queryClient = useQueryClient();
   const [disposition, setDisposition] = useState<DispositionStatus>(
@@ -29,6 +31,11 @@ export function DispositionPanel({
   const [notes, setNotes] = useState(initialNotes ?? "");
   const [actor, setActor] = useState("aml_analyst");
   const [savedBanner, setSavedBanner] = useState(false);
+  const [seenUpdatedAt, setSeenUpdatedAt] = useState(updatedAt);
+
+  useEffect(() => {
+    setSeenUpdatedAt(updatedAt);
+  }, [investigationId, updatedAt]);
 
   useEffect(() => {
     setDisposition(((initialDisposition as DispositionStatus) || "PENDING"));
@@ -41,8 +48,10 @@ export function DispositionPanel({
         disposition,
         notes,
         actor: actor.trim() || "analyst",
+        expected_updated_at: seenUpdatedAt,
       }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      setSeenUpdatedAt(saved.updated_at);
       setSavedBanner(true);
       void queryClient.invalidateQueries({ queryKey: ["case"] });
       void queryClient.invalidateQueries({ queryKey: ["investigations"] });
