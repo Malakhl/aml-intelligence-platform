@@ -119,7 +119,7 @@ def test_paysim_feature_registry_and_parquet_pipeline(tmp_path: Path) -> None:
     proc_ps = tmp_path / "processed" / "paysim"
     csv_path = generate_paysim_fixture(raw_ps, seed=42, num_rows=90)
     adapter = PaySimAdapter(
-        settings=Settings(project_root=Path(__file__).resolve().parents[2]),
+        settings=Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2]),
         paysim_dir=raw_ps,
         processed_dir=proc_ps,
         filename=csv_path.name,

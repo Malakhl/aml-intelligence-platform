@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import inspect
 import json
+import uuid
 from collections.abc import Callable, Mapping
 from typing import Any, get_type_hints
 
 from pydantic import TypeAdapter
 
+from agents.evidence_review import build_reference_case, review_report, with_review
 from agents.graph import run_investigation
 from agents.providers.deterministic import DeterministicLLMProvider
 from agents.providers.factory import create_llm_provider
@@ -23,9 +25,15 @@ from domain.enums import DatasetId
 from graph.neo4j_client import Neo4jClient, Neo4jConnectionError
 from graph.neo4j_schema import extract_bounded_neo4j_subgraph
 from graph.networkx_builder import compute_subgraph_networkx_metrics
+from agents.verifier import (
+    compute_report_hash,
+    expected_disposition_for_assessment,
+    verify_investigation_report,
+)
 from graph.pattern_detector import detect_graph_patterns
 from ml.scoring import score_single_record_to_assessment
-from storage.repositories import ScoreRepository
+from storage.repositories import InvestigationRepository, ScoreRepository
+from storage.sqlite_db import initialize_database
 
 _FORBIDDEN_TRUTH_KEYS: frozenset[str] = frozenset(
     {"isFraud", "isFlaggedFraud", "proxy_ground_truth", "class", "raw_class"}
@@ -189,20 +197,7 @@ def get_case_subgraph(
     *,
     settings: Settings | None = None,
 ) -> dict[str, Any]:
-    """Query bounded k-hop Neo4j/causal subgraph and live NetworkX DiGraph ego-network metrics.
-
-    Strictly preserves ontology separation (`account_transfer_network` for PaySim,
-    `transaction_dependency_graph` for Elliptic) with zero ground-truth labels (`isFraud`, `class`).
-
-    Args:
-        dataset_id: Target dataset identifier ("paysim" or "elliptic").
-        record_id: Exact PaySim record_id (e.g. "ps_<64hex>_0000001_<16hex>") or Elliptic txId (e.g. "230425980").
-        hops: Bounded k-hop traversal depth between 1 and 3 (default 2).
-
-    Returns:
-        Dictionary containing subgraph ontology, nodes, edges, `graph_source`, and live `networkx_metrics`
-        (`density`, `pagerank`, `in_degree_centrality`, `out_degree_centrality`, `weakly_connected_components`).
-    """
+    """Retrieve bounded k-hop case subgraph and NetworkX metrics (hops 1..3, default 2) for PaySim/Elliptic. No ground-truth labels."""
     active = _resolve_settings(settings)
     ds_id = _parse_dataset_id(dataset_id)
     if not (1 <= int(hops) <= 3):
@@ -231,17 +226,9 @@ def detect_aml_patterns(
     *,
     settings: Settings | None = None,
 ) -> dict[str, Any]:
-    """Run the deterministic 6-pattern AML graph detector on a bounded case neighborhood.
+    """Run deterministic 6-pattern detector on the case neighborhood.
 
-    Evaluates LAYERING, SMURFING_STRUCTURING, CIRCULAR_TRANSACTIONS, FAN_IN, FAN_OUT,
-    and RAPID_TRANSFERS respecting configured complexity limits and non-proof caveats.
-
-    Args:
-        dataset_id: Target dataset identifier ("paysim" or "elliptic").
-        record_id: Exact PaySim record_id (e.g. "ps_<64hex>_0000001_<16hex>") or Elliptic txId (e.g. "230425980").
-
-    Returns:
-        Serialized PatternDetectionReport with `patterns_detected`, `pattern_counts`, rule strengths, and disclaimers.
+    Returns patterns_detected, pattern_counts, rule strengths, and disclaimers.
     """
     active = _resolve_settings(settings)
     ds_id = _parse_dataset_id(dataset_id)
@@ -257,18 +244,7 @@ def get_shap_explanation(
     *,
     settings: Settings | None = None,
 ) -> dict[str, Any]:
-    """Retrieve calibrated risk score and TreeSHAP feature attributions with graph vs tabular breakdown.
-
-    Preserves strict honest labeling for Elliptic anonymized features `feat_2..feat_166`.
-
-    Args:
-        dataset_id: Target dataset identifier ("paysim" or "elliptic").
-        record_id: Exact PaySim record_id (e.g. "ps_<64hex>_0000001_<16hex>") or Elliptic txId (e.g. "230425980").
-
-    Returns:
-        Dictionary containing calibrated risk_score (0..100), risk_tier, TreeSHAP base value,
-        graph_contribution_ratio, tabular_contribution_ratio, top 10 attributions, and proxy-label disclaimer.
-    """
+    """Retrieve calibrated risk score, risk tier, and top TreeSHAP attributions. Returns contributions and disclaimers."""
     active = _resolve_settings(settings)
     ds_id = _parse_dataset_id(dataset_id)
     assessment = _score_case_with_track(ds_id, str(record_id), active, hops=2, max_nodes=120, top_k=10)
@@ -331,12 +307,269 @@ def get_typology_rules(
     return assert_sanitized_output(result, context="get_typology_rules")
 
 
+def _derive_recommended_action(
+    report: Mapping[str, Any] | None,
+    *,
+    assessment: Any,
+    typology_rules: Mapping[str, Any],
+) -> str | None:
+    """Derive the SAR disposition from the validated report, then deterministic policy."""
+    if isinstance(report, Mapping):
+        steps = report.get("recommended_next_steps") or []
+        if isinstance(steps, list) and steps:
+            first = steps[0]
+            if isinstance(first, Mapping):
+                action = str(first.get("action_code") or "").strip()
+                if action:
+                    return action
+    if assessment is not None:
+        return expected_disposition_for_assessment(assessment, dict(typology_rules))
+    return None
+
+
+def _derive_react_execution_metadata(
+    react_result: Any,
+    *,
+    dataset_id: str,
+    record_id: str,
+) -> tuple[int, list[dict[str, Any]], list[dict[str, Any]]]:
+    """Derive retry count, reflection trace, and persistence traces from SarReActResult."""
+    validation_events: list[dict[str, Any]] = []
+    persistence_traces: list[dict[str, Any]] = []
+    raw_binding = getattr(react_result, "validation_binding", None)
+    binding = raw_binding if isinstance(raw_binding, Mapping) else {}
+
+    for idx, step in enumerate(getattr(react_result, "execution_trace", None) or [], start=1):
+        if not isinstance(step, Mapping):
+            continue
+        iteration = step.get("iteration")
+        step_source = str(step.get("validation_source") or step.get("source") or "")
+        step_reflections: list[dict[str, Any]] = []
+        for call in step.get("tool_calls") or []:
+            if not isinstance(call, Mapping):
+                continue
+            if str(call.get("tool_name") or "") != "validate_investigation_report":
+                continue
+            observation = call.get("observation")
+            obs = observation if isinstance(observation, Mapping) else {}
+            source = str(obs.get("validation_source") or step_source or "llm_tool")
+            passed = bool(obs.get("passed"))
+            executed = obs.get("executed", True) is not False
+            event = {
+                "event": "validation",
+                "iteration": iteration,
+                "tool_name": "validate_investigation_report",
+                "validation_source": source,
+                "executed": executed,
+                "report_hash": obs.get("report_hash") or step.get("report_hash"),
+                "dataset_id": obs.get("dataset_id") or step.get("dataset_id") or dataset_id,
+                "record_id": obs.get("record_id") or step.get("record_id") or record_id,
+                "passed": passed,
+                "outcome": "passed" if passed else "failed",
+                "revalidation_required": bool(step.get("revalidation_required", False)),
+                "revalidation_reason": step.get("revalidation_reason"),
+                "warnings": [str(w) for w in (obs.get("warnings") or [])][:5],
+                "diagnostics_count": len(obs.get("diagnostics") or []),
+            }
+            validation_events.append(event)
+            step_reflections.append(event)
+
+        output_payload: dict[str, Any] = {
+            "decision_summary": step.get("decision_summary"),
+            "tool_calls": step.get("tool_calls") or [],
+            "assistant_content": step.get("assistant_content"),
+            "validation_source": step_source or None,
+            "report_hash": step.get("report_hash"),
+            "validation_outcome": step.get("validation_outcome"),
+            "revalidation_required": step.get("revalidation_required"),
+            "revalidation_reason": step.get("revalidation_reason"),
+        }
+        if step_reflections:
+            output_payload["reflection_entry"] = step_reflections[-1]
+        iteration_value = (
+            int(iteration)
+            if isinstance(iteration, (int, float)) and int(iteration) >= 1
+            else idx
+        )
+        persistence_traces.append(
+            {
+                "agent_name": (
+                    "post_loop_validation"
+                    if step_source == "post_loop_validation"
+                    else "sar_react_agent"
+                ),
+                "iteration": iteration_value,
+                "input_digest": {"dataset_id": dataset_id, "record_id": record_id},
+                "output_payload": output_payload,
+                "latency_ms": 0.0,
+                "token_usage": None,
+            }
+        )
+
+    if not validation_events:
+        validation = (
+            react_result.validation_result
+            if isinstance(getattr(react_result, "validation_result", None), Mapping)
+            else None
+        )
+        raw_validation = validation if isinstance(validation, Mapping) else {}
+        if validation is not None or binding:
+            source = str(
+                raw_validation.get("validation_source")
+                or binding.get("source")
+                or "not_validated"
+            )
+            passed = bool(raw_validation.get("passed", binding.get("passed", False)))
+            outcome = str(
+                binding.get("outcome")
+                or (
+                    "passed"
+                    if passed
+                    else ("failed" if validation is not None else "not_validated")
+                )
+            )
+            iterations = int(getattr(react_result, "iterations", 0) or 0)
+            event = {
+                "event": "validation",
+                "iteration": max(iterations, 1),
+                "tool_name": "validate_investigation_report",
+                "validation_source": source,
+                "executed": validation is not None,
+                "report_hash": raw_validation.get("report_hash") or binding.get("report_hash"),
+                "dataset_id": binding.get("dataset_id") or dataset_id,
+                "record_id": binding.get("record_id") or record_id,
+                "passed": passed,
+                "outcome": outcome,
+                "revalidation_required": bool(binding.get("revalidation_required", False)),
+                "revalidation_reason": binding.get("revalidation_reason"),
+                "warnings": [str(w) for w in (raw_validation.get("warnings") or [])][:5],
+                "diagnostics_count": len(raw_validation.get("diagnostics") or []),
+            }
+            validation_events.append(event)
+            persistence_traces.append(
+                {
+                    "agent_name": (
+                        "deterministic_fallback"
+                        if getattr(react_result, "deterministic_fallback_used", False)
+                        else "sar_react_agent"
+                    ),
+                    "iteration": 1,
+                    "input_digest": {"dataset_id": dataset_id, "record_id": record_id},
+                    "output_payload": {
+                        "decision_summary": getattr(react_result, "decision_summary", None),
+                        "reflection_entry": event,
+                        "validation_source": source,
+                        "report_hash": event["report_hash"],
+                        "validation_outcome": outcome,
+                        "revalidation_required": event["revalidation_required"],
+                        "revalidation_reason": event["revalidation_reason"],
+                    },
+                    "latency_ms": float(getattr(react_result, "latency_ms", 0.0) or 0.0),
+                    "token_usage": None,
+                }
+            )
+
+    executed_validations = [event for event in validation_events if event.get("executed") is not False]
+    retry_count = max(0, len(executed_validations) - 1)
+    if binding.get("revalidation_required") is True and retry_count == 0:
+        retry_count = 1
+    return retry_count, validation_events, persistence_traces
+
+
+def _unverified_persistence_reason(
+    react_result: Any,
+    *,
+    validated: bool,
+) -> str | None:
+    """Return a safe reason when the report must not be persisted, else None."""
+    report = getattr(react_result, "final_report", None)
+    if not validated or not isinstance(report, dict):
+        return "report_not_validated"
+    binding = getattr(react_result, "validation_binding", None)
+    if not isinstance(binding, Mapping):
+        return "validation_binding_missing"
+    report_hash = binding.get("report_hash")
+    if not isinstance(report_hash, str) or not report_hash:
+        return "validation_binding_hash_missing"
+    if binding.get("passed") is not True or binding.get("outcome") == "failed":
+        return "validation_binding_not_passed"
+    binding_dataset = str(binding.get("dataset_id") or "")
+    binding_record = str(binding.get("record_id") or "")
+    if binding_dataset != str(getattr(react_result, "dataset_id", "")) or binding_record != str(
+        getattr(react_result, "record_id", "")
+    ):
+        return "validation_binding_record_mismatch"
+    if compute_report_hash(report) != report_hash:
+        return "validation_binding_hash_mismatch"
+    from agents.sar_react_agent import validation_matches_binding
+
+    if not validation_matches_binding(
+        getattr(react_result, "validation_result", None),
+        report_hash=report_hash,
+        dataset_id=binding_dataset,
+        record_id=binding_record,
+    ):
+        return "validation_result_not_bound"
+    return None
+
+
+def _persist_react_investigation(
+    *,
+    settings: Settings,
+    dataset_id: DatasetId,
+    record_id: str,
+    investigation_id: str,
+    model_run_id: str,
+    react_result: Any,
+    validated: bool,
+    recommended_action: str | None,
+    grounding_warnings: list[str],
+    traces: list[dict[str, Any]],
+) -> tuple[bool, str | None]:
+    """Persist a verified ReAct investigation; return honest success plus a safe error code."""
+    reason = _unverified_persistence_reason(react_result, validated=validated)
+    if reason is not None:
+        return False, reason
+    final_report = react_result.final_report
+    if not isinstance(final_report, dict):
+        return False, "report_not_validated"
+    try:
+        db_path = settings.resolve_path(settings.sqlite_db_path)
+        # Idempotent; also adds newer columns to a database created by an older version.
+        initialize_database(db_path)
+        repo = InvestigationRepository(db_path)
+        fallback_used = bool(getattr(react_result, "deterministic_fallback_used", False))
+        repo.save_investigation(
+            investigation_id=investigation_id,
+            dataset_id=dataset_id,
+            record_id=record_id,
+            model_run_id=model_run_id,
+            execution_mode="deterministic_fallback" if fallback_used else "llm",
+            status="COMPLETED",
+            grounding_verified=True,
+            grounding_warnings=list(grounding_warnings),
+            recommended_action=str(recommended_action) if recommended_action else "NONE",
+            final_report=final_report,
+            traces=traces,
+            pattern_agent_mode=None,
+            pattern_analysis=None,
+            pattern_agent_fallback_reason=None,
+            requested_provider=getattr(react_result, "requested_provider", None),
+            actual_provider=getattr(react_result, "actual_provider", None),
+            deterministic_fallback_used=fallback_used,
+        )
+        return True, None
+    except Exception as exc:
+        return False, f"persistence_failed:{type(exc).__name__}"
+
+
 def run_sar_investigation(
     dataset_id: str,
     record_id: str,
     mode: str = "auto",
     *,
     settings: Settings | None = None,
+    persist: bool = True,
 ) -> dict[str, Any]:
     """Execute the verified 4-agent LangGraph SAR workflow (Triage, XAI, Compliance, Supervisor/Verifier).
 
@@ -353,11 +586,124 @@ def run_sar_investigation(
         `reflection_trace`, `rubric` (0..6 binary criteria), and closed-world `final_report`.
     """
     clean_mode = str(mode).strip().lower()
-    if clean_mode not in {"auto", "deterministic"}:
-        raise ConfigurationError(f"Unsupported investigation mode '{mode}'. Expected 'auto' or 'deterministic'.")
+    if clean_mode not in {"auto", "deterministic", "react"}:
+        raise ConfigurationError(
+            f"Unsupported investigation mode '{mode}'. Expected 'auto', 'deterministic', or 'react'."
+        )
 
     active = _resolve_settings(settings)
     ds_id = _parse_dataset_id(dataset_id)
+
+    if clean_mode == "react":
+        from agents.sar_react_agent import run_sar_react_agent
+
+        provider = create_llm_provider(active)
+        react_result = run_sar_react_agent(
+            dataset_id,
+            record_id,
+            settings=active,
+            provider=provider,
+        )
+        validated = bool(react_result.validated) and _unverified_persistence_reason(
+            react_result, validated=True
+        ) is None
+        rubric_payload: dict[str, Any] | None = None
+        recommended_action: str | None = None
+        assessment: Any = None
+        if validated:
+            rules = active.load_yaml_config("typologies.yaml")
+            assessment = _score_case_with_track(
+                ds_id,
+                str(record_id),
+                active,
+                hops=2,
+                max_nodes=120,
+                top_k=10,
+            )
+            pattern_report = detect_graph_patterns(
+                assessment.subgraph,
+                settings=active,
+                typologies_cfg=rules,
+            )
+            rubric = evaluate_sar_rubric(
+                report=react_result.final_report or {},
+                assessment=assessment,
+                pattern_report=pattern_report,
+                typology_rules=rules,
+                grounding_verified=validated,
+            )
+            rubric_payload = rubric.model_dump(mode="json")
+            recommended_action = _derive_recommended_action(
+                react_result.final_report,
+                assessment=assessment,
+                typology_rules=rules,
+            )
+
+        retry_count, reflection_trace, persistence_traces = (
+            _derive_react_execution_metadata(
+                react_result,
+                dataset_id=ds_id.value,
+                record_id=str(record_id),
+            )
+        )
+        investigation_id = (
+            f"sar_react_{ds_id.value}_{str(record_id)[:12]}_{uuid.uuid4().hex}"
+        )
+        grounding_warnings = list(
+            (react_result.validation_result or {}).get("warnings") or []
+        )
+        persisted = False
+        persistence_error: str | None = None
+        if persist:
+            model_run_id = (
+                str(assessment.model_run_id)
+                if assessment is not None
+                else str(
+                    (react_result.validation_result or {}).get("model_run_id")
+                    or "unavailable"
+                )
+            )
+            persisted, persistence_error = _persist_react_investigation(
+                settings=active,
+                dataset_id=ds_id,
+                record_id=str(record_id),
+                investigation_id=investigation_id,
+                model_run_id=model_run_id,
+                react_result=react_result,
+                validated=validated,
+                recommended_action=recommended_action,
+                grounding_warnings=grounding_warnings,
+                traces=persistence_traces,
+            )
+        payload = {
+            "investigation_id": investigation_id,
+            "dataset_id": ds_id.value,
+            "record_id": str(record_id),
+            "execution_mode": "react",
+            "status": react_result.final_status.upper(),
+            "final_status": react_result.final_status,
+            "validated": validated,
+            "provider": react_result.provider,
+            "requested_provider": react_result.requested_provider,
+            "model": react_result.model,
+            "requested_model": react_result.requested_model,
+            "deterministic_fallback_used": react_result.deterministic_fallback_used,
+            "fallback_reason": react_result.fallback_reason,
+            "validation_binding": react_result.validation_binding,
+            "grounding_verified": validated,
+            "grounding_warnings": grounding_warnings,
+            "retry_count": retry_count,
+            "recommended_action": recommended_action,
+            "reflection_trace": reflection_trace,
+            "rubric": rubric_payload,
+            "final_report": react_result.final_report if validated else None,
+            "sar_agent_mode": "react",
+            "sar_react_analysis": react_result.model_dump(mode="json"),
+            "persisted": persisted,
+            "persistence_error": persistence_error,
+        }
+        return assert_sanitized_output(payload, context="run_sar_investigation")
+
     rules = active.load_yaml_config("typologies.yaml")
     assessment = _score_case_with_track(ds_id, str(record_id), active, hops=2, max_nodes=120, top_k=10)
     pattern_report = detect_graph_patterns(assessment.subgraph, settings=active, typologies_cfg=rules)
@@ -371,7 +717,7 @@ def run_sar_investigation(
         provider=provider,
         settings=active,
         db_path=db_path,
-        persist=True,
+        persist=persist,
     )
     rubric = evaluate_sar_rubric(
         report=result.get("final_report") or {},
@@ -394,7 +740,75 @@ def run_sar_investigation(
         "rubric": rubric.model_dump(mode="json"),
         "final_report": result["final_report"],
     }
+    if clean_mode == "auto":
+        # The caller did not choose the provider, so report which one actually ran.
+        for key in ("requested_provider", "actual_provider", "deterministic_fallback_used"):
+            payload[key] = result.get(key)
     return assert_sanitized_output(payload, context="run_sar_investigation")
+
+
+def validate_investigation_report(
+    dataset_id: str,
+    record_id: str,
+    report: Any,
+    *,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    """Validate a draft SAR report against fresh closed-world evidence for the record.
+
+    Returns passed, warnings, diagnostics, verified_claim_ids, and report_hash.
+    """
+    active = _resolve_settings(settings)
+    ds_id = _parse_dataset_id(dataset_id)
+    clean_record = str(record_id).strip()
+    if not clean_record:
+        raise ConfigurationError("record_id cannot be empty.")
+    if hasattr(report, "model_dump"):
+        report_dict = report.model_dump(mode="json")
+    elif isinstance(report, dict):
+        report_dict = dict(report)
+    else:
+        raise ConfigurationError("report must be a dictionary or InvestigationReport.")
+    report_hash = compute_report_hash(report_dict)
+    assessment = _score_case_with_track(ds_id, clean_record, active, hops=2, max_nodes=120, top_k=10)
+    if str(assessment.record_id) != clean_record or assessment.dataset_id != ds_id:
+        payload = {
+            "dataset_id": ds_id.value,
+            "record_id": clean_record,
+            "report_hash": report_hash,
+            "model_run_id": assessment.model_run_id,
+            "passed": False,
+            "warnings": [
+                "Validation binding mismatch: resolved evidence does not belong to the requested dataset and record."
+            ],
+            "diagnostics": [],
+            "verified_claim_ids": [],
+            "grounding_passed": False,
+        }
+        return assert_sanitized_output(payload, context="validate_investigation_report")
+    rules = active.load_yaml_config("typologies.yaml")
+    pattern_report = detect_graph_patterns(assessment.subgraph, settings=active, typologies_cfg=rules)
+    result = verify_investigation_report(
+        report_dict,
+        assessment,
+        pattern_report,
+        rules,
+        extra_claims=[],
+    )
+    reference = build_reference_case(assessment, pattern_report, rules)
+    result = with_review(result, review_report(report_dict, reference))
+    payload = {
+        "dataset_id": ds_id.value,
+        "record_id": clean_record,
+        "report_hash": report_hash,
+        "model_run_id": assessment.model_run_id,
+        "passed": bool(result.passed),
+        "warnings": list(result.warnings),
+        "diagnostics": [d.model_dump(mode="json") for d in result.diagnostics],
+        "verified_claim_ids": list(result.verified_claim_ids),
+        "grounding_passed": bool(result.passed),
+    }
+    return assert_sanitized_output(payload, context="validate_investigation_report")
 
 
 def get_sanitized_case_resource(
@@ -522,6 +936,25 @@ def build_tool_json_schemas(
             }
         )
     return schemas
+
+
+def build_function_tool_schemas(
+    registry: Mapping[str, Callable[..., Any]] = CLOSED_COPILOT_TOOLS,
+) -> list[dict[str, Any]]:
+    """Wrap the closed tool JSON schemas in OpenAI-compatible function-calling format."""
+    definitions: list[dict[str, Any]] = []
+    for schema in build_tool_json_schemas(registry):
+        definitions.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": schema["name"],
+                    "description": schema["description"],
+                    "parameters": schema["parameters"],
+                },
+            }
+        )
+    return definitions
 
 
 def read_typologies_yaml_text(*, settings: Settings | None = None) -> str:

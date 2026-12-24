@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+
+from core.exceptions import ConfigurationError
+
+logger = logging.getLogger(__name__)
 
 SCHEMA_DDL = """
 CREATE TABLE IF NOT EXISTS datasets_registry (
@@ -28,6 +33,7 @@ CREATE TABLE IF NOT EXISTS scored_records (
     entity_focus_label      TEXT NOT NULL,
     model_run_id            TEXT NOT NULL,
     feature_track           TEXT NOT NULL,
+    feature_source_track    TEXT,
     raw_probability         REAL NOT NULL,
     calibrated_probability  REAL NOT NULL,
     risk_score              REAL NOT NULL,
@@ -67,6 +73,13 @@ CREATE TABLE IF NOT EXISTS investigations (
     final_report_json       TEXT NOT NULL,
     analyst_disposition     TEXT,
     analyst_notes           TEXT,
+    pattern_agent_mode      TEXT,
+    pattern_analysis_json   TEXT,
+    pattern_agent_fallback_reason TEXT,
+    requested_provider      TEXT,
+    actual_provider         TEXT,
+    deterministic_fallback_used INTEGER,
+    narrative_json          TEXT,
     created_at              TEXT NOT NULL,
     updated_at              TEXT NOT NULL
 );
@@ -124,7 +137,76 @@ def sqlite_session(db_path: Path) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+# Nullable columns added after the first investigations schema. Existing databases keep
+# their rows; `initialize_database` adds missing columns in place.
+INVESTIGATION_COLUMN_MIGRATIONS: dict[str, str] = {
+    "pattern_agent_mode": "TEXT",
+    "pattern_analysis_json": "TEXT",
+    "pattern_agent_fallback_reason": "TEXT",
+    "requested_provider": "TEXT",
+    "actual_provider": "TEXT",
+    "deterministic_fallback_used": "INTEGER",
+    "narrative_json": "TEXT",
+}
+
+
+SCORED_RECORD_COLUMN_MIGRATIONS: dict[str, str] = {
+    "feature_source_track": "TEXT",
+}
+
+
+def _migrate_scored_records_table(conn: sqlite3.Connection) -> None:
+    """Add newer nullable provenance columns to a pre-existing scored_records table."""
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(scored_records);")}
+    for column, column_type in SCORED_RECORD_COLUMN_MIGRATIONS.items():
+        if column not in existing:
+            logger.warning("Database migration: adding column scored_records.%s", column)
+            conn.execute(f"ALTER TABLE scored_records ADD COLUMN {column} {column_type};")
+
+
+def _migrate_investigations_table(conn: sqlite3.Connection) -> None:
+    """Add newer nullable investigation columns to a pre-existing table."""
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(investigations);")}
+    for column, column_type in INVESTIGATION_COLUMN_MIGRATIONS.items():
+        if column not in existing:
+            logger.warning("Database migration: adding column investigations.%s", column)
+            conn.execute(f"ALTER TABLE investigations ADD COLUMN {column} {column_type};")
+
+
 def initialize_database(db_path: Path) -> None:
     """Create all operational, audit, and isolated evaluation-label tables if absent."""
     with sqlite_session(db_path) as conn:
         conn.executescript(SCHEMA_DDL)
+        _migrate_scored_records_table(conn)
+        _migrate_investigations_table(conn)
+
+
+def pending_migrations(db_path: Path) -> list[str]:
+    """List `table.column` entries an existing database still lacks. Reads only."""
+    if not db_path.exists():
+        return []
+    missing: list[str] = []
+    conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=5.0)
+    try:
+        for table, columns in (
+            ("scored_records", SCORED_RECORD_COLUMN_MIGRATIONS),
+            ("investigations", INVESTIGATION_COLUMN_MIGRATIONS),
+        ):
+            existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table});")}
+            if existing:
+                missing.extend(f"{table}.{column}" for column in columns if column not in existing)
+    finally:
+        conn.close()
+    return missing
+
+
+def prepare_database(db_path: Path, *, auto_migrate: bool) -> None:
+    """Create missing tables; add columns to an existing database only when that is allowed."""
+    missing = pending_migrations(db_path)
+    if missing and not auto_migrate:
+        raise ConfigurationError(
+            "The database needs a migration, and DB_AUTO_MIGRATE is false. Back it up with "
+            "`python scripts/backup_database.py`, then start once with DB_AUTO_MIGRATE=true. "
+            f"Missing columns: {', '.join(missing)}."
+        )
+    initialize_database(db_path)

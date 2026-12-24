@@ -1,4 +1,23 @@
-# Phase 2.2 — Live LLM Integration Validation
+# Live LLM Validation
+
+## Current status (2026-12-24)
+
+**Provider in use: Gemini (`gemini-3.5-flash-lite`). Status: ready for a supervised demonstration, with the limits below.**
+
+| Live run | Record | Requests | Time | Tokens | Result |
+|---|---|---|---|---|---|
+| Four-agent workflow (`inv_paysim_0bc38c9b77d0`) | one PaySim record | 4 | about 36 s | about 41,600 | Completed, grounding verified, rubric 6/6, action `ESCALATE_STR_REVIEW` |
+| ReAct SAR agent | the same record | 4 | 11.7 s | about 6,300 | Report validated; not stored |
+
+In both runs the final report was identical to the one computed by code, because the LLM works from a `grounded_candidate`.
+
+Not tested live: Elliptic cases with Gemini, the correction loop after a rejected draft, the ReAct pattern agent on the current code, and the optional LLM narrative (off by default). These paths are covered by offline tests only. Two runs on one record do not measure reliability.
+
+The section below is the earlier Ollama test. Its `NOT READY` verdict applies to local Ollama on this computer, not to Gemini.
+
+---
+
+## Earlier test (2026-12-10): Phase 2.2, local Ollama
 
 **Date:** 2026-12-10
 **Scope:** live provider connectivity, four-agent integration, adversarial probes, retry/reflection, and asset integrity.

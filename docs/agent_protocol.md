@@ -2,18 +2,45 @@
 
 ## 1. Execution Topology & Canonical Naming
 
-`backend/src/agents/graph.py` compiles a deterministic 4-node directed LangGraph state graph enforcing a 1-to-1 naming contract across LangGraph node names, modules (`backend/src/agents/nodes/`), SQLite `agent_execution_traces.agent_name`, and SSE frames:
+`backend/src/agents/graph.py` compiles a 4-node directed LangGraph state graph enforcing a 1-to-1 naming contract across LangGraph node names, modules (`backend/src/agents/nodes/`), SQLite `agent_execution_traces.agent_name`, and SSE frames:
 
 ```mermaid
 flowchart LR
-    Triage["1. triage_agent"] --> Explain["2. explainability_agent"]
-    Explain --> Comp["3. compliance_agent"]
+    Start(["Scored case: assessment, patterns, rules"]) --> Triage["1. triage_agent"]
+    Start --> Explain["2. explainability_agent"]
+    Triage --> Comp["3. compliance_agent"]
+    Explain --> Comp
     Comp --> Sup["4. supervisor_narrator_agent + verifier.py"]
-    Sup -- "retry_count < 1 & grounding failed" --> Comp
+    Sup -- "retry_count < 1 & grounding failed" --> Retry["back to the responsible stage"]
     Sup -- "passed or retry limit reached" --> Done(["END"])
 ```
 
-All four nodes execute offline in `deterministic` mode (`DeterministicLLMProvider`) or against `ollama` / optional `openai` adapters configured via `.env`, logging ordered per-step traces (`trace_id`, `step_order`, `agent_name`, `iteration`, `latency_ms`, `token_usage`) into SQLite.
+`triage_agent` and `explainability_agent` run in parallel. After a failed check, the router sends the case back once, to the stage that caused the problem.
+
+### Which component does what
+
+Project briefs often use other names for the agents. This is the mapping to the code:
+
+| Role in the brief | Component in the code | Uses an LLM? |
+| :--- | :--- | :--- |
+| Graph Builder | `graph/networkx_builder.py`, summarised by `triage_agent` | Graph: no. Summary: optional |
+| Pattern Detector | `graph/pattern_detector.py`, summarised by `triage_agent`; opt-in ReAct version in `pattern_react_agent.py` | Detector: no. ReAct version: yes |
+| Risk Evaluator | Calibrated XGBoost + TreeSHAP, explained by `explainability_agent` | Score: no. Explanation: optional |
+| SAR Generator | `supervisor_narrator_agent` + `reporting/sar_exporter.py`; separate ReAct version in `sar_react_agent.py` | Optional |
+
+The ReAct SAR agent is reachable as a tool and through MCP. The API run endpoint accepts only `auto` and `deterministic`.
+
+### LLM providers
+
+`LLM_PROVIDER` selects `deterministic` (default), `gemini`, `ollama`, or `openai`. With `gemini`, a failed or over-quota request falls back to the deterministic provider, and each trace records the provider that actually answered. A Gemini configuration without a key or model is rejected with HTTP 503 before the run starts. Ollama and OpenAI have no deterministic fallback.
+
+### What the LLM may and may not decide
+
+Every agent receives a `grounded_candidate` that code computed from the evidence. The LLM works inside that boundary: it cannot change the risk score, the recommended action, the evidence, or the verification result. This is a safety choice, and it has a cost: in the live Gemini run the final report was identical to the one computed by code. The LLM organises and checks known evidence; it does not discover new evidence.
+
+### Human decision
+
+The analyst decision is recorded after the run (`PATCH /investigations/{id}/disposition`) and is written to `audit_logs`. LangGraph does not pause and wait for a person. If the investigation changed since the analyst opened it, the API answers `409`.
 
 ---
 

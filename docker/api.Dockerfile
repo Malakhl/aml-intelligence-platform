@@ -17,9 +17,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Cache-friendly dependency layer parsed directly from pyproject.toml (includes mcp>=2.0)
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md constraints.txt ./
 RUN --mount=type=cache,target=/root/.cache/pip \
-    python -c "import subprocess, sys, tomllib; deps = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--retries', '10', '--timeout', '120', '--progress-bar', 'off', 'setuptools', 'wheel', *deps])"
+    python -c "import subprocess, sys, tomllib; deps = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--retries', '10', '--timeout', '120', '--progress-bar', 'off', '-c', 'constraints.txt', 'setuptools', 'wheel', *deps])"
 
 COPY backend ./backend
 COPY config ./config

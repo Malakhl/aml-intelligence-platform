@@ -304,7 +304,7 @@ def test_deterministic_four_agent_e2e_paysim_and_elliptic_with_sqlite_persistenc
     loaded = repo.get_investigation(ps_res["investigation_id"])
     assert loaded is not None
     assert loaded["grounding_verified"] is True
-    assert loaded["execution_mode"] == ExecutionMode.DETERMINISTIC_FALLBACK.value
+    assert loaded["execution_mode"] == ExecutionMode.DETERMINISTIC.value
     assert len(loaded["traces"]) == 4
     assert [t["step_order"] for t in loaded["traces"]] == [1, 2, 3, 4]
     assert "CONFIRMED_SUSPICIOUS" not in str(loaded["final_report"])
@@ -395,9 +395,13 @@ def test_supervisor_bounded_single_retry_loop(tmp_path: Path) -> None:
         db_path=tmp_path / "fail.db",
         persist=True,
     )
-    assert stopped["grounding_verified"] is False
+    # The wrong text never becomes the official report: verified evidence replaces it.
+    assert stopped["grounding_verified"] is True
+    assert "KYC" not in json.dumps(stopped["final_report"])
+    assert stopped["reflection_trace"][-1]["verifier_passed"] is False
+    assert stopped["reflection_trace"][-1]["replaced_by_verified_report"] is True
     assert stopped["status"] == "COMPLETED_WITH_WARNINGS"
-    assert stopped["execution_mode"] == ExecutionMode.LLM.value
+    assert stopped["execution_mode"] == ExecutionMode.MIXED.value
     assert stopped["retry_count"] == 1
     assert failing_provider.report_calls == 2  # Never infinite-loops (> 1 retry forbidden)
     assert len(stopped["grounding_warnings"]) >= 1
@@ -1132,8 +1136,10 @@ def test_mocked_ollama_and_openai_http_end_to_end_and_hallucination_block(tmp_pa
         transport=httpx.MockTransport(_openai_hallucinating_handler),
     )
     openai_res = run_investigation(assessment, provider=openai_p, settings=settings, db_path=tmp_path / "oa.db")
-    assert openai_res["grounding_verified"] is False
+    assert openai_res["grounding_verified"] is True
+    assert openai_res["status"] == "COMPLETED_WITH_WARNINGS"
+    assert "shell companies" not in json.dumps(openai_res["final_report"])
     assert openai_res["retry_count"] == 1
     assert supervisor_calls == 2
     assert any("UNGROUNDED_NARRATIVE_ASSERTION" in w or "UNSUPPORTED_QUALITATIVE_ASSERTION" in w for w in openai_res["grounding_warnings"])
-    assert openai_res["persisted"]["execution_mode"] == ExecutionMode.LLM.value
+    assert openai_res["persisted"]["execution_mode"] == ExecutionMode.MIXED.value

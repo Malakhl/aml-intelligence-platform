@@ -261,8 +261,13 @@ def _bind_step_args(
     *,
     dataset_id: DatasetId,
     record_id: str,
+    mode: Literal["auto", "deterministic"] = "auto",
 ) -> dict[str, Any]:
-    """Bind validated tool arguments with safe focal case defaults and reject unknown args."""
+    """Bind tool arguments to the case and mode the analyst chose and drop unknown args.
+
+    A plan may come from an LLM, so it can never point a tool at another case. It also cannot
+    turn a deterministic request into an LLM run or select a mode the API does not offer.
+    """
     fn = CLOSED_COPILOT_TOOLS[tool_name]
     sig = inspect.signature(fn)
     allowed_params = {
@@ -271,10 +276,14 @@ def _bind_step_args(
         if p.kind != inspect.Parameter.KEYWORD_ONLY
     }
     clean_args = {k: v for k, v in raw_args.items() if k in allowed_params}
-    if "dataset_id" in allowed_params and not clean_args.get("dataset_id"):
+    if "dataset_id" in allowed_params:
         clean_args["dataset_id"] = dataset_id.value
-    if "record_id" in allowed_params and not clean_args.get("record_id"):
+    if "record_id" in allowed_params:
         clean_args["record_id"] = record_id
+    if "mode" in allowed_params and (
+        mode == "deterministic" or clean_args.get("mode") not in ("auto", "deterministic")
+    ):
+        clean_args["mode"] = mode
     return clean_args
 
 
@@ -445,6 +454,7 @@ def run_planned_copilot_query(
             plan_step.args,
             dataset_id=dataset_id,
             record_id=record_id,
+            mode=mode,
         )
         prior_keys = list(tool_outputs.keys())
         t0 = time.perf_counter()

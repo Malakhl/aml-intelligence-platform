@@ -274,8 +274,12 @@ def test_api_endpoints_end_to_end_and_security_isolation(tmp_path: Path) -> None
         _assert_no_truth_keys(inv_json)
         inv_id = inv_json["investigation_id"]
         assert inv_json["grounding_verified"] is True
-        assert inv_json["execution_mode"] == "deterministic_fallback"
+        assert inv_json["execution_mode"] == "deterministic"
         assert len(inv_json["traces"]) == 4
+        # Deterministic pattern mode is recorded as such and persists no agent payload.
+        assert inv_json["pattern_agent_mode"] == "deterministic"
+        assert inv_json["pattern_analysis"] is None
+        assert inv_json["pattern_agent_fallback_reason"] is None
 
         run_ps_inv = client.post(
             f"/api/v1/investigations/paysim/{ps_rid}/run",

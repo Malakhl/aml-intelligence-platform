@@ -43,7 +43,7 @@ flowchart TB
 - **Python**: `3.12+` (virtual environment at `.venv`)
 - **Node.js & npm**: `Node 20+` (`Node 22/24` verified; use **`npm.cmd`** on Windows PowerShell without modifying execution policies)
 - **Docker Desktop / Docker Compose**: Compose v2+ (`neo4j:5.26-community`, optional `mlops` profile for MLflow, containerized `api` and `frontend`)
-- **Optional Local LLM**: [Ollama](https://ollama.com/) (`LLM_PROVIDER=ollama`) or OpenAI (`LLM_PROVIDER=openai`); defaults cleanly to `LLM_PROVIDER=deterministic` for reproducible offline execution and automated tests.
+- **Optional Local LLM**: [Ollama](https://ollama.com/) (`LLM_PROVIDER=ollama`), OpenAI (`LLM_PROVIDER=openai`), or Google Gemini (`LLM_PROVIDER=gemini` with `GEMINI_API_KEY` and `GEMINI_MODEL`; falls back to the deterministic provider when Gemini is unavailable or over quota); defaults cleanly to `LLM_PROVIDER=deterministic` for reproducible offline execution and automated tests.
 
 ---
 
@@ -57,7 +57,7 @@ Copy-Item .env.example .env
 
 Key environment variables:
 - `NEO4J_USER` / `NEO4J_PASSWORD`: Required before starting Neo4j or API containers.
-- `LLM_PROVIDER`: `deterministic` (default) | `ollama` | `openai`.
+- `LLM_PROVIDER`: `deterministic` (default) | `gemini` | `ollama` | `openai`.
 - `ENABLE_EVALUATION_LABEL_ENDPOINT`: Defaults to `false` (returns HTTP `403` RFC 7807 on `/api/v1/evaluation/labels/...`).
 - `API_AUTH_KEY`: Optional shared `X-API-Key` header guard across operational endpoints.
 
@@ -70,7 +70,7 @@ Key environment variables:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]" -c constraints.txt
 
 # Start Neo4j graph database container
 docker compose up -d neo4j
@@ -186,11 +186,25 @@ Stop containers cleanly while keeping persistent volumes (`neo4j_data`, `./data/
 docker compose --profile mlops down
 ```
 
+Run either the Docker API or the local API, not both: they use the same SQLite file and port 8000, and SQLite
+cannot be shared safely between Windows and a container.
+
+Ports are published on `127.0.0.1` only (`BIND_ADDRESS`). Set `API_AUTH_KEY` before opening them to a network.
+
+### Back Up and Upgrade the Database
+
+```powershell
+.\.venv\Scripts\python.exe scripts\backup_database.py --keep 3
+```
+
+The copy is checked and saved in `data/db/backups`. If a new version needs extra columns, the API stops at startup and lists them. Make a backup, then start once with `DB_AUTO_MIGRATE=true`.
+
 ---
 
 ## Further Documentation
 - [System Architecture & Technical Design](docs/architecture_and_design.md)
 - [Academic Methodology & Limitations](docs/methodology_and_limitations.md)
 - [Multi-Agent Protocol & Verifier Rules](docs/agent_protocol.md)
+- [Live LLM Validation](docs/live_llm_validation_report.md)
 - [FastAPI & SSE API Reference](docs/api_reference.md)
 - [Latest Evaluation & Benchmarking Report](docs/evaluation_report.md)

@@ -12,7 +12,6 @@ from core.config import Settings
 from core.exceptions import ConfigurationError, DataLeakageError
 from datasets.elliptic_adapter import EllipticAdapter
 from datasets.paysim_adapter import PaySimAdapter
-from domain.enums import DatasetId
 from generate_fixtures import generate_elliptic_fixture, generate_paysim_fixture
 from neo4j.exceptions import ServiceUnavailable
 
@@ -114,7 +113,7 @@ def test_paysim_batched_loader_profiles_and_leakage_guard(tmp_path: Path) -> Non
     proc_ps = tmp_path / "processed" / "paysim"
     csv_path = generate_paysim_fixture(raw_ps, seed=42, num_rows=120)
 
-    settings = Settings(project_root=Path(__file__).resolve().parents[2])
+    settings = Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2])
     adapter = PaySimAdapter(
         settings=settings,
         paysim_dir=raw_ps,
@@ -165,7 +164,7 @@ def test_elliptic_batched_loader_preserves_unknown_without_exposing_labels(tmp_p
     proc_el = tmp_path / "processed" / "elliptic"
     generate_elliptic_fixture(raw_el, seed=42, num_nodes=90)
 
-    settings = Settings(project_root=Path(__file__).resolve().parents[2])
+    settings = Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2])
     adapter = EllipticAdapter(
         settings=settings,
         elliptic_dir=raw_el,
@@ -201,7 +200,7 @@ def test_neo4j_loaders_idempotency_and_exact_profile_filtering(tmp_path: Path) -
     proc_ps = tmp_path / "processed" / "paysim"
     csv_path = generate_paysim_fixture(raw_ps, seed=42, num_rows=120)
 
-    settings = Settings(project_root=Path(__file__).resolve().parents[2])
+    settings = Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2])
     PaySimAdapter(
         settings=settings,
         paysim_dir=raw_ps,

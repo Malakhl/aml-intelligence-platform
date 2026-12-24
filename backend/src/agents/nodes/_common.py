@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from agents.providers.base import BaseLLMProvider
 from agents.state import (
@@ -93,16 +93,44 @@ def run_structured_step(
         f"RESPONSE_SCHEMA:\n{schema_hint}\n\n"
         f"VERIFIED_CONTEXT_JSON:\n{json.dumps(user_prompt_context, default=str, ensure_ascii=True)}"
     )
-    envelope = provider.complete_structured_with_metadata(
-        system_prompt=system_prompt,
-        user_prompt=user_prompt,
-        response_model=response_model,
-        context_payload=deterministic_payload,
+    try:
+        envelope = provider.complete_structured_with_metadata(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            response_model=response_model,
+            context_payload=deterministic_payload,
+        )
+        model_out = response_model.model_validate(envelope.content)
+    except ValidationError:
+        # An answer that breaks the schema must not stop the investigation. The verified facts are
+        # used instead, and the trace says so.
+        return response_model.model_validate(deterministic_payload), {
+            "provider": "deterministic",
+            "requested_provider": getattr(
+                provider, "requested_provider_name", provider.provider_name
+            ),
+            "actual_provider": "deterministic",
+            "deterministic_fallback": True,
+            "fallback_reason": "the answer did not match the response schema",
+            "mode": "deterministic_fallback",
+        }
+    requested_provider = envelope.requested_provider or provider.provider_name
+    actual_provider = envelope.actual_provider or envelope.provider
+    deterministic_fallback = bool(envelope.deterministic_fallback)
+    mode = (
+        "deterministic_fallback"
+        if deterministic_fallback
+        else "deterministic"
+        if actual_provider == "deterministic"
+        else "llm"
     )
-    model_out = response_model.model_validate(envelope.content)
     token_usage = {
-        "provider": provider.provider_name,
-        "mode": "deterministic" if provider.provider_name == "deterministic" else "llm",
+        "provider": actual_provider,
+        "requested_provider": requested_provider,
+        "actual_provider": actual_provider,
+        "deterministic_fallback": deterministic_fallback,
+        "fallback_reason": envelope.fallback_reason,
+        "mode": mode,
         "model": envelope.model,
         "latency_ms": envelope.latency_ms,
         "prompt_tokens": envelope.prompt_tokens,

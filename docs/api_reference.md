@@ -16,6 +16,9 @@ Base prefix: `/api/v1` (OpenAPI 3.1 interactive docs available at `/docs` and `/
   }
   ```
 - **Optional Auth (`API_AUTH_KEY`)**: When `API_AUTH_KEY` is configured in `.env`, all endpoints except `GET /api/v1/health` require a constant-time verified `X-API-Key` header (returning RFC 7807 `401` on missing/invalid keys).
+- **Network exposure**: Docker Compose publishes every port on `127.0.0.1`. Set `API_AUTH_KEY` before changing `BIND_ADDRESS`. There are no user accounts: `actor` is a name typed by the analyst, not a verified identity.
+- **Provider errors**: with `LLM_PROVIDER=gemini`, failures during a run fall back to the deterministic provider. A provider that is not configured returns `503`.
+- **Database changes**: the API refuses to start on an existing database that lacks columns, unless `DB_AUTO_MIGRATE=true`.
 - **CORS (`API_CORS_ORIGINS`)**: Defaults to `http://localhost:5173,http://127.0.0.1:5173` (extended in Docker Compose with `:3000`).
 - **Ground-Truth Isolation**: `EvaluationLabelRepository` is exclusively imported by `routers/evaluation.py`; operational routes never return `isFraud`, `isFlaggedFraud`, `proxy_ground_truth`, or `class`.
 
@@ -38,8 +41,8 @@ Base prefix: `/api/v1` (OpenAPI 3.1 interactive docs available at `/docs` and `/
 | `GET` | `/api/v1/patterns/{dataset_id}/{record_id}` | Deterministic 6-motif structural graph pattern scan | `hops` (1–3), `max_nodes` (1–200) | `PatternDetectionReport` |
 | `GET` | `/api/v1/investigations` | Paginated persisted multi-agent investigations | `dataset_id`, `record_id`, `page`, `page_size` | `PaginatedInvestigationsResponse` |
 | `POST` | `/api/v1/investigations/{dataset_id}/{record_id}/run` | Execute 4-agent LangGraph investigation & persist SQLite traces | `InvestigationRunRequest` (`mode`: `auto \| deterministic`, `hops`, `max_nodes`) | `InvestigationDetailResponse` |
-| `GET` | `/api/v1/investigations/{investigation_id}/stream` | Server-Sent Events (SSE) execution timeline stream | `investigation_id` | `text/event-stream` |
-| `PATCH` | `/api/v1/investigations/{investigation_id}/disposition` | Update human analyst sign-off & append immutable audit log | `DispositionRequest` (`disposition`, `notes`, `actor`) | `InvestigationDetailResponse` |
+| `GET` | `/api/v1/investigations/{investigation_id}/stream` | Replay of the recorded agent steps as Server-Sent Events, after the run has finished | `investigation_id` | `text/event-stream` |
+| `PATCH` | `/api/v1/investigations/{investigation_id}/disposition` | Update human analyst sign-off & append immutable audit log | `DispositionRequest` (`disposition`, `notes`, `actor`, optional `expected_updated_at`; `409` if the investigation changed since) | `InvestigationDetailResponse` |
 | `GET` | `/api/v1/reports` | List available SAR reports | `dataset_id`, `page`, `page_size` | `PaginatedReportsResponse` |
 | `GET` | `/api/v1/reports/{investigation_id}` | Preview 12-section structured SAR JSON packet | `investigation_id` (`^[A-Za-z0-9_\-]+$`) | `StructuredSarReport` |
 | `GET` | `/api/v1/reports/{investigation_id}/export` | Download sanitized SAR export attachment | `format` (`json \| html \| pdf`) | `application/json`, `text/html; charset=utf-8`, or `application/pdf` |
@@ -48,6 +51,8 @@ Base prefix: `/api/v1` (OpenAPI 3.1 interactive docs available at `/docs` and `/
 ---
 
 ## SSE Event Format (`/api/v1/investigations/{investigation_id}/stream`)
+
+The run endpoint returns when the investigation is complete; this stream then replays its stored steps. It does not show live progress.
 
 Each step emits structured JSON `event:` / `data:` frames and terminates immediately after `done`:
 
