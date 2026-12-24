@@ -343,14 +343,16 @@ class ScoreRepository:
         sql = """
             INSERT INTO scored_records (
                 dataset_id, record_id, split, temporal_index, entity_focus_label,
-                model_run_id, feature_track, raw_probability, calibrated_probability,
+                model_run_id, feature_track, feature_source_track,
+                raw_probability, calibrated_probability,
                 risk_score, risk_tier, graph_contrib_ratio, shap_summary_json, scored_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(dataset_id, record_id, model_run_id) DO UPDATE SET
                 split = excluded.split,
                 temporal_index = excluded.temporal_index,
                 entity_focus_label = excluded.entity_focus_label,
                 feature_track = excluded.feature_track,
+                feature_source_track = excluded.feature_source_track,
                 raw_probability = excluded.raw_probability,
                 calibrated_probability = excluded.calibrated_probability,
                 risk_score = excluded.risk_score,
@@ -383,6 +385,11 @@ class ScoreRepository:
                         str(item["entity_focus_label"]),
                         str(item["model_run_id"]),
                         str(item["feature_track"]),
+                        (
+                            str(item["feature_source_track"])
+                            if item.get("feature_source_track") is not None
+                            else None
+                        ),
                         float(item["raw_probability"]),
                         float(item["calibrated_probability"]),
                         float(item["risk_score"]),
@@ -430,6 +437,8 @@ class ScoreRepository:
             return None
         payload = dict(row)
         payload["top_attributions"] = json.loads(payload.pop("shap_summary_json"))
+        # Provenance column is stored for audit only and is not part of the API contract.
+        payload.pop("feature_source_track", None)
         return payload
 
     def list_alerts(
@@ -494,6 +503,7 @@ class ScoreRepository:
         for row in rows:
             item = dict(row)
             item["top_attributions"] = json.loads(item.pop("shap_summary_json"))
+            item.pop("feature_source_track", None)
             items.append(item)
         return items, total
 
@@ -568,6 +578,13 @@ class InvestigationRepository:
         recommended_action: str,
         final_report: dict[str, Any],
         traces: list[dict[str, Any]],
+        pattern_agent_mode: str | None = None,
+        pattern_analysis: dict[str, Any] | None = None,
+        pattern_agent_fallback_reason: str | None = None,
+        requested_provider: str | None = None,
+        actual_provider: str | None = None,
+        deterministic_fallback_used: bool | None = None,
+        narrative: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Persist investigation record, ordered agent execution traces, and audit entry atomically."""
         if execution_mode not in _VALID_EXECUTION_MODES:
@@ -580,6 +597,12 @@ class InvestigationRepository:
             )
         _assert_no_truth_keys(final_report, context="InvestigationRepository.final_report")
         _assert_no_truth_keys(traces, context="InvestigationRepository.traces")
+        if pattern_analysis is not None:
+            _assert_no_truth_keys(
+                pattern_analysis, context="InvestigationRepository.pattern_analysis"
+            )
+        if narrative is not None:
+            _assert_no_truth_keys(narrative, context="InvestigationRepository.narrative")
 
         now = utc_now_iso()
         with sqlite_session(self.db_path) as conn:
@@ -588,14 +611,25 @@ class InvestigationRepository:
                 INSERT INTO investigations (
                     investigation_id, dataset_id, record_id, model_run_id, execution_mode,
                     status, grounding_verified, grounding_warnings_json, recommended_action,
-                    final_report_json, analyst_disposition, analyst_notes, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+                    final_report_json, analyst_disposition, analyst_notes,
+                    pattern_agent_mode, pattern_analysis_json, pattern_agent_fallback_reason,
+                    requested_provider, actual_provider, deterministic_fallback_used,
+                    narrative_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(investigation_id) DO UPDATE SET
+                    execution_mode = excluded.execution_mode,
                     status = excluded.status,
                     grounding_verified = excluded.grounding_verified,
                     grounding_warnings_json = excluded.grounding_warnings_json,
                     recommended_action = excluded.recommended_action,
                     final_report_json = excluded.final_report_json,
+                    pattern_agent_mode = excluded.pattern_agent_mode,
+                    pattern_analysis_json = excluded.pattern_analysis_json,
+                    pattern_agent_fallback_reason = excluded.pattern_agent_fallback_reason,
+                    requested_provider = excluded.requested_provider,
+                    actual_provider = excluded.actual_provider,
+                    deterministic_fallback_used = excluded.deterministic_fallback_used,
+                    narrative_json = excluded.narrative_json,
                     updated_at = excluded.updated_at;
                 """,
                 (
@@ -609,6 +643,15 @@ class InvestigationRepository:
                     json.dumps(grounding_warnings),
                     recommended_action,
                     json.dumps(final_report, default=str),
+                    pattern_agent_mode,
+                    json.dumps(pattern_analysis, default=str)
+                    if pattern_analysis is not None
+                    else None,
+                    pattern_agent_fallback_reason,
+                    requested_provider,
+                    actual_provider,
+                    None if deterministic_fallback_used is None else int(deterministic_fallback_used),
+                    None if narrative is None else json.dumps(narrative, default=str),
                     now,
                     now,
                 ),
@@ -639,11 +682,18 @@ class InvestigationRepository:
                         str(tr.get("created_at") or now),
                     ),
                 )
+            # Completion is a lifecycle event, not a save attempt: write it once per
+            # investigation_id so repeated idempotent saves cannot duplicate it.
             conn.execute(
                 """
                 INSERT INTO audit_logs (
                     actor, action, dataset_id, record_id, investigation_id, details_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?);
+                )
+                SELECT ?, ?, ?, ?, ?, ?, ?
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM audit_logs
+                    WHERE action = 'investigation_completed' AND investigation_id = ?
+                );
                 """,
                 (
                     "system",
@@ -661,6 +711,7 @@ class InvestigationRepository:
                         }
                     ),
                     now,
+                    investigation_id,
                 ),
             )
         loaded = self.get_investigation(investigation_id)
@@ -689,6 +740,20 @@ class InvestigationRepository:
         inv["grounding_verified"] = bool(inv["grounding_verified"])
         inv["grounding_warnings"] = json.loads(inv.pop("grounding_warnings_json"))
         inv["final_report"] = json.loads(inv.pop("final_report_json"))
+        raw_pattern_analysis = inv.pop("pattern_analysis_json", None)
+        inv["pattern_analysis"] = (
+            json.loads(raw_pattern_analysis) if raw_pattern_analysis else None
+        )
+        inv["pattern_agent_mode"] = inv.get("pattern_agent_mode")
+        inv["pattern_agent_fallback_reason"] = inv.get("pattern_agent_fallback_reason")
+        # NULL means the row predates this column; it must not be shown as "no fallback".
+        raw_fallback = inv.get("deterministic_fallback_used")
+        inv["deterministic_fallback_used"] = None if raw_fallback is None else bool(raw_fallback)
+        raw_narrative = inv.pop("narrative_json", None)
+        inv["narrative"] = json.loads(raw_narrative) if raw_narrative else None
+        if inv["narrative"] is not None:
+            # Rejected text stays in the database for audit and is never returned to a reader.
+            inv["narrative"].pop("rejected_drafts", None)
         traces: list[dict[str, Any]] = []
         for tr in trace_rows:
             t = dict(tr)
@@ -728,7 +793,8 @@ class InvestigationRepository:
                 f"""
                 SELECT investigation_id, dataset_id, record_id, model_run_id, execution_mode,
                        status, grounding_verified, grounding_warnings_json, recommended_action,
-                       analyst_disposition, analyst_notes, created_at, updated_at
+                       analyst_disposition, analyst_notes, pattern_agent_mode,
+                       created_at, updated_at
                 FROM investigations
                 {where_sql}
                 ORDER BY created_at DESC
@@ -773,7 +839,8 @@ class InvestigationRepository:
                 f"""
                 SELECT investigation_id, dataset_id, record_id, model_run_id, execution_mode,
                        status, grounding_verified, grounding_warnings_json, recommended_action,
-                       analyst_disposition, analyst_notes, created_at, updated_at
+                       analyst_disposition, analyst_notes, pattern_agent_mode,
+                       created_at, updated_at
                 FROM investigations
                 {where_sql}
                 ORDER BY created_at DESC

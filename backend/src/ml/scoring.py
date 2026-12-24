@@ -12,12 +12,33 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from core.config import Settings, get_settings
-from core.exceptions import ConfigurationError, DataLeakageError
-from domain.contracts import CanonicalRiskAssessment, GraphSubgraphPayload
+from core.exceptions import (
+    ConfigurationError,
+    DataLeakageError,
+    FeatureValidationError,
+    ProvenanceMismatchError,
+    ScoringResourceUnavailableError,
+    TemporalConsistencyError,
+)
+from ml.provenance import verify_elliptic_identity, verify_paysim_provenance
+from ml.split_resolution import (
+    ResolvedRecordSplit,
+    resolve_record_across_splits,
+    resolve_record_split,
+    resolve_split_record,
+)
+from domain.contracts import (
+    CanonicalRiskAssessment,
+    EllipticTxGraphPayload,
+    GraphSubgraphPayload,
+    PaySimAccountGraphPayload,
+)
 from domain.enums import DatasetId, GraphOntology
 from ml.calibration import calibrated_prob_to_risk_score, map_risk_tier
 from ml.trainer import load_trained_bundle
 from xai.shap_engine import create_xgb_tree_explainer, explain_xgboost_batch
+
+_VALID_SCORING_SPLITS: tuple[str, ...] = ("train", "val", "test")
 
 _FORBIDDEN_SCORING_COLS: tuple[str, ...] = (
     "isFraud",
@@ -79,6 +100,87 @@ def _format_paysim_batch_focus_labels(
     return labels
 
 
+def _validated_feature_frame(
+    df: pd.DataFrame,
+    feature_names: list[str],
+    *,
+    context: str,
+) -> pd.DataFrame:
+    """Select the model feature columns in trained order and reject invalid values."""
+    missing = [name for name in feature_names if name not in df.columns]
+    if missing:
+        raise FeatureValidationError(
+            f"Feature matrix for {context} is missing model feature(s): {missing[:5]}."
+        )
+    try:
+        X = df[feature_names].astype(np.float64)
+    except (TypeError, ValueError) as exc:
+        raise FeatureValidationError(f"Feature values for {context} are not numeric.") from exc
+    # XGBoost handles NaN natively; infinities are always invalid.
+    if np.isinf(X.to_numpy(dtype=np.float64)).any():
+        raise FeatureValidationError(f"Feature matrix for {context} contains infinite values.")
+    return X
+
+
+def assert_temporal_consistency(
+    dataset_id: DatasetId,
+    subgraph: GraphSubgraphPayload,
+    temporal_index: int,
+    record_id: str | None = None,
+    split: str | None = None,
+) -> None:
+    """Check that the assessment timestep matches the focal element of the causal subgraph.
+
+    The assessment `temporal_index` is read from the model feature row. The subgraph
+    focal edge (PaySim) or focal node (Elliptic) is read from the processed split
+    file. Both must name the same timestep. A mismatch means the explained record
+    and the graph context describe different points in time.
+    """
+    expected = int(temporal_index)
+    if record_id is not None and str(subgraph.focal_record_id) != str(record_id):
+        raise TemporalConsistencyError(
+            f"Causal subgraph focal identity '{subgraph.focal_record_id}' does not match "
+            f"assessment record_id '{record_id}' for dataset '{dataset_id.value}'."
+        )
+
+    if isinstance(subgraph, PaySimAccountGraphPayload):
+        focal_edge = next((edge for edge in subgraph.edges if edge.is_focal_record), None)
+        if focal_edge is None:
+            raise TemporalConsistencyError(
+                f"Causal subgraph for dataset '{dataset_id.value}' has no focal transfer edge."
+            )
+        if record_id is not None and str(focal_edge.record_id) != str(record_id):
+            raise TemporalConsistencyError(
+                f"Causal subgraph focal transfer edge '{focal_edge.record_id}' does not match "
+                f"assessment record_id '{record_id}' for dataset '{dataset_id.value}'."
+            )
+        actual = int(focal_edge.step)
+        focal_label = "focal transfer edge"
+    elif isinstance(subgraph, EllipticTxGraphPayload):
+        focal_node = next((node for node in subgraph.nodes if node.is_focal_record), None)
+        if focal_node is None:
+            raise TemporalConsistencyError(
+                f"Causal subgraph for dataset '{dataset_id.value}' has no focal transaction node."
+            )
+        if record_id is not None and str(focal_node.tx_id) != str(record_id):
+            raise TemporalConsistencyError(
+                f"Causal subgraph focal transaction '{focal_node.tx_id}' does not match "
+                f"assessment record_id '{record_id}' for dataset '{dataset_id.value}'."
+            )
+        actual = int(focal_node.time_step)
+        focal_label = "focal transaction node"
+    else:
+        raise TemporalConsistencyError(
+            f"Unsupported subgraph payload type for dataset '{dataset_id.value}'."
+        )
+
+    if actual != expected:
+        raise TemporalConsistencyError(
+            f"Assessment temporal_index ({expected}) does not match the causal subgraph "
+            f"{focal_label} timestep ({actual}) for dataset '{dataset_id.value}'."
+        )
+
+
 def iter_scored_records_for_split(
     dataset_id: DatasetId,
     feature_track: str,
@@ -92,6 +194,10 @@ def iter_scored_records_for_split(
     settings: Settings | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Stream feature Parquet chunks and yield calibrated score + SHAP records for SQLite storage."""
+    if split_name not in _VALID_SCORING_SPLITS:
+        raise ConfigurationError(
+            f"Unsupported scoring split '{split_name}'; expected one of {list(_VALID_SCORING_SPLITS)}."
+        )
     active = settings or get_settings()
     models_cfg = active.load_yaml_config("models.yaml")
     risk_tiers_cfg = models_cfg.get("risk_tiers")
@@ -105,10 +211,12 @@ def iter_scored_records_for_split(
     )
     feature_names = list(metadata["feature_names"])
     model_run_id = str(metadata["run_id"])
+    # Provenance: the model's own feature track, and the Parquet track that holds those features.
+    effective_track = str(metadata["feature_track"])
     src_track = (
         "paysim_pre_tx_causal"
-        if (dataset_id == DatasetId.PAYSIM and feature_track == "paysim_tabular_only")
-        else feature_track
+        if (dataset_id == DatasetId.PAYSIM and effective_track == "paysim_tabular_only")
+        else effective_track
     )
     feat_path = processed_dataset_dir / "features" / f"{src_track}_{split_name}.parquet"
     if not feat_path.is_file():
@@ -117,7 +225,10 @@ def iter_scored_records_for_split(
     id_col = "record_id" if dataset_id == DatasetId.PAYSIM else "txId"
     time_col = "step" if dataset_id == DatasetId.PAYSIM else "time_step"
 
-    pf = pq.ParquetFile(str(feat_path))
+    try:
+        pf = pq.ParquetFile(str(feat_path))
+    except (OSError, ValueError) as exc:
+        raise ScoringResourceUnavailableError("Feature Parquet could not be opened for scoring.") from exc
     for col in pf.schema_arrow.names:
         if col in _FORBIDDEN_SCORING_COLS:
             raise DataLeakageError(f"Forbidden ground-truth column '{col}' found in {feat_path}.")
@@ -129,7 +240,7 @@ def iter_scored_records_for_split(
         df = batch.to_pandas()
         if df.empty:
             continue
-        X_chunk = df[feature_names].astype(np.float64)
+        X_chunk = _validated_feature_frame(df, feature_names, context=f"{dataset_id.value}/{split_name}")
         raw_probs = np.clip(np.asarray(model.predict_proba(X_chunk)[:, 1], dtype=np.float64), 0.0, 1.0)
         cal_probs = calibrator.predict_proba(raw_probs)
         risk_scores = calibrated_prob_to_risk_score(cal_probs)
@@ -167,7 +278,9 @@ def iter_scored_records_for_split(
                 "temporal_index": t_indices[idx],
                 "entity_focus_label": focus_labels[idx],
                 "model_run_id": model_run_id,
-                "feature_track": feature_track,
+                "feature_track": effective_track,
+                "feature_source_track": src_track,
+                "split": split_name,
                 "raw_probability": round(float(raw_probs[idx]), 6),
                 "calibrated_probability": round(float(cal_probs[idx]), 6),
                 "risk_score": r_score,
@@ -205,10 +318,11 @@ def score_single_record_to_assessment(
     )
     feature_names = list(metadata["feature_names"])
     model_run_id = str(metadata["run_id"])
+    effective_track = str(metadata["feature_track"])
     src_track = (
         "paysim_pre_tx_causal"
-        if (dataset_id == DatasetId.PAYSIM and feature_track == "paysim_tabular_only")
-        else feature_track
+        if (dataset_id == DatasetId.PAYSIM and effective_track == "paysim_tabular_only")
+        else effective_track
     )
 
     id_col = "record_id" if dataset_id == DatasetId.PAYSIM else "txId"
@@ -217,30 +331,33 @@ def score_single_record_to_assessment(
 
     focal_df: pd.DataFrame | None = None
     focal_split: str | None = None
-    for split_name in ("test", "val", "train"):
-        fpath = features_dir / f"{src_track}_{split_name}.parquet"
-        if not fpath.is_file():
-            continue
-        pf = pq.ParquetFile(str(fpath))
-        for col in pf.schema_arrow.names:
-            if col in _FORBIDDEN_SCORING_COLS:
-                raise DataLeakageError(f"Forbidden ground-truth column '{col}' found in {fpath}.")
-        hit = pq.read_table(
-            str(fpath),
-            columns=[id_col, time_col, *feature_names],
-            filters=[(id_col, "==", str(record_id))],
-        ).to_pandas()
-        if not hit.empty:
-            focal_df = hit.iloc[[0]]
-            focal_split = split_name
-            break
-
-    if focal_df is None or focal_split is None:
+    resolved_feature = resolve_record_split(
+        dataset_id,
+        str(record_id),
+        processed_dataset_dir,
+        source_track=src_track,
+        file_kind="features",
+        columns=[id_col, time_col, *feature_names, "source_row_index", "file_sha256"],
+    )
+    focal_split = resolved_feature.split
+    focal_path = resolved_feature.path
+    pf = pq.ParquetFile(str(focal_path))
+    for col in pf.schema_arrow.names:
+        if col in _FORBIDDEN_SCORING_COLS:
+            raise DataLeakageError(f"Forbidden ground-truth column '{col}' found in {focal_path}.")
+    keep_cols = [id_col, time_col, *feature_names]
+    for col in ("source_row_index", "file_sha256"):
+        if col in resolved_feature.frame.columns and col not in keep_cols:
+            keep_cols.append(col)
+    focal_df = resolved_feature.frame[keep_cols].copy()
+    if focal_df.empty:
         raise KeyError(
             f"{dataset_id.value} record '{record_id}' not found under feature files '{src_track}_*.parquet'."
         )
 
-    X_row = focal_df[feature_names].astype(np.float64)
+    X_row = _validated_feature_frame(
+        focal_df, feature_names, context=f"{dataset_id.value}/{focal_split}"
+    )
     raw_prob = float(np.clip(model.predict_proba(X_row)[0, 1], 0.0, 1.0))
     cal_prob = float(calibrator.predict_proba(np.asarray([raw_prob], dtype=np.float64))[0])
     risk_score = float(calibrated_prob_to_risk_score(np.asarray([cal_prob]))[0])
@@ -249,7 +366,54 @@ def score_single_record_to_assessment(
     shap_res = explain_xgboost_batch(model, X_row, dataset_id=dataset_id, top_k=top_k)
     t_idx = int(focal_df.iloc[0][time_col])
 
+    if dataset_id == DatasetId.PAYSIM:
+        split_resolved = resolve_record_split(
+            dataset_id,
+            str(record_id),
+            processed_dataset_dir,
+            file_kind="splits",
+            columns=["record_id", "source_row_index", "file_sha256", "step"],
+        )
+        verify_paysim_provenance(
+            record_id=str(record_id),
+            feature_row=focal_df.iloc[0].to_dict(),
+            split_row=split_resolved.row,
+            processed_dir=processed_dataset_dir,
+        )
+    else:
+        split_resolved = resolve_record_split(
+            dataset_id,
+            str(record_id),
+            processed_dataset_dir,
+            file_kind="splits",
+            columns=["txId", "time_step"],
+        )
+        verify_elliptic_identity(
+            str(record_id),
+            t_idx,
+            split_row=split_resolved.row,
+        )
+
     subgraph = extract_subgraph_fn(str(record_id), hops, max_nodes)
+    if dataset_id == DatasetId.PAYSIM:
+        focal_edge = next((edge for edge in subgraph.edges if edge.is_focal_record), None)
+        if focal_edge is not None:
+            verify_paysim_provenance(
+                record_id=str(record_id),
+                feature_row=focal_df.iloc[0].to_dict(),
+                focal_edge=focal_edge,
+                processed_dir=processed_dataset_dir,
+            )
+    else:
+        focal_node = next((node for node in subgraph.nodes if node.is_focal_record), None)
+        if focal_node is not None:
+            verify_elliptic_identity(
+                str(record_id),
+                t_idx,
+                focal_node=focal_node,
+            )
+
+    assert_temporal_consistency(dataset_id, subgraph, t_idx, record_id=str(record_id))
     ontology = (
         GraphOntology.ACCOUNT_TRANSFER_NETWORK
         if dataset_id == DatasetId.PAYSIM
@@ -268,6 +432,7 @@ def score_single_record_to_assessment(
         entity_focus_label=focus_label,
         graph_ontology=ontology,
         temporal_index=t_idx,
+        split=focal_split,
         model_run_id=model_run_id,
         raw_probability=round(raw_prob, 6),
         calibrated_probability=round(cal_prob, 6),

@@ -31,9 +31,17 @@ from core.exceptions import (
     ConfigurationError,
     DataLeakageError,
     DatasetIntegrityError,
+    FeatureValidationError,
     GroundTruthIsolationError,
+    ModelBundleNotFoundError,
+    ModelBundleValidationError,
     OntologyIsolationError,
+    ProvenanceMismatchError,
     ProviderConfigError,
+    ProvenanceMismatchError,
+    ScoringResourceUnavailableError,
+    ShapAdditivityError,
+    TemporalConsistencyError,
 )
 from core.logging import configure_logging, get_logger
 from storage.sqlite_db import initialize_database
@@ -197,6 +205,96 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             title="LLM Provider Unavailable",
             detail=str(exc),
             problem_type="https://aml-platform.local/errors/provider-unavailable",
+        )
+
+    @application.exception_handler(ModelBundleNotFoundError)
+    async def handle_bundle_missing_exc(request: Request, exc: ModelBundleNotFoundError) -> JSONResponse:
+        return _problem_response(
+            request,
+            status_code=404,
+            title="Model Bundle Not Found",
+            detail=str(exc),
+            problem_type="https://aml-platform.local/errors/model-bundle-not-found",
+        )
+
+    @application.exception_handler(ModelBundleValidationError)
+    async def handle_bundle_invalid_exc(request: Request, exc: ModelBundleValidationError) -> JSONResponse:
+        return _problem_response(
+            request,
+            status_code=400,
+            title="Invalid Model Bundle",
+            detail=str(exc),
+            problem_type="https://aml-platform.local/errors/model-bundle-invalid",
+        )
+
+    @application.exception_handler(FeatureValidationError)
+    async def handle_feature_exc(request: Request, exc: FeatureValidationError) -> JSONResponse:
+        return _problem_response(
+            request,
+            status_code=422,
+            title="Invalid Scoring Features",
+            detail=str(exc),
+            problem_type="https://aml-platform.local/errors/feature-invalid",
+        )
+
+    @application.exception_handler(ShapAdditivityError)
+    async def handle_shap_additivity_exc(request: Request, exc: ShapAdditivityError) -> JSONResponse:
+        logger.error(
+            "SHAP additivity verification failed",
+            extra={"extra_fields": {"error": str(exc)}},
+        )
+        return _problem_response(
+            request,
+            status_code=500,
+            title="SHAP Additivity Verification Failed",
+            detail=str(exc),
+            problem_type="https://aml-platform.local/errors/shap-additivity-failed",
+        )
+
+    @application.exception_handler(ScoringResourceUnavailableError)
+    async def handle_scoring_unavailable_exc(
+        request: Request, exc: ScoringResourceUnavailableError
+    ) -> JSONResponse:
+        logger.warning(
+            "Scoring resource unavailable",
+            extra={"extra_fields": {"error": str(exc)}},
+        )
+        return _problem_response(
+            request,
+            status_code=503,
+            title="Scoring Resource Unavailable",
+            detail=str(exc),
+            problem_type="https://aml-platform.local/errors/scoring-unavailable",
+        )
+
+    @application.exception_handler(TemporalConsistencyError)
+    async def handle_temporal_consistency_exc(
+        request: Request, exc: TemporalConsistencyError
+    ) -> JSONResponse:
+        logger.error(
+            "Temporal consistency check failed",
+            extra={"extra_fields": {"error": str(exc)}},
+        )
+        return _problem_response(
+            request,
+            status_code=500,
+            title="Temporal Consistency Check Failed",
+            detail=str(exc),
+            problem_type="https://aml-platform.local/errors/temporal-inconsistency",
+        )
+
+    @application.exception_handler(ProvenanceMismatchError)
+    async def handle_provenance_mismatch_exc(request: Request, exc: ProvenanceMismatchError) -> JSONResponse:
+        logger.error(
+            "Evidence provenance mismatch",
+            extra={"extra_fields": {"error": str(exc)}},
+        )
+        return _problem_response(
+            request,
+            status_code=409,
+            title="Evidence Provenance Mismatch",
+            detail=str(exc),
+            problem_type="https://aml-platform.local/errors/provenance-mismatch",
         )
 
     @application.exception_handler(AMLPlatformError)

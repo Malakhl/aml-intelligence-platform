@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from core.config import Settings
-from core.exceptions import ConfigurationError, DatasetIntegrityError
+from core.exceptions import ConfigurationError, DatasetIntegrityError, ModelBundleNotFoundError
 from datasets.acquisition import compute_file_sha256
 from datasets.elliptic_adapter import (
     ELLIPTIC_FORBIDDEN_SPLIT_COLUMNS,
@@ -29,7 +29,7 @@ def test_elliptic_adapter_splits_edge_identity_and_unknown_preservation(tmp_path
     expected_hashes = {k: compute_file_sha256(p) for k, p in paths_raw.items()}
     expected_manifest_sha = compute_elliptic_manifest_sha256(expected_hashes)
 
-    settings = Settings(project_root=Path(__file__).resolve().parents[2])
+    settings = Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2])
     adapter = EllipticAdapter(
         settings=settings,
         elliptic_dir=raw_el_dir,
@@ -103,7 +103,7 @@ def test_elliptic_adapter_rejects_duplicate_edges_and_noncanonical_width(tmp_pat
     dup_df = pd.concat([edges_df, edges_df.iloc[[0]]], ignore_index=True)
     dup_df.to_csv(paths_raw["edgelist"], index=False)
 
-    settings = Settings(project_root=Path(__file__).resolve().parents[2])
+    settings = Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2])
     adapter = EllipticAdapter(
         settings=settings,
         elliptic_dir=raw_el_dir,
@@ -129,7 +129,7 @@ def test_elliptic_adapter_rejects_duplicate_edges_and_noncanonical_width(tmp_pat
 
     sub_el = adapter.extract_subgraph(str(train_dyn["txId"].iloc[0]), hops=1, max_nodes=40)
     assert sub_el.focal_record_id == str(train_dyn["txId"].iloc[0])
-    with pytest.raises(ConfigurationError, match="No trained bundle found"):
+    with pytest.raises(ModelBundleNotFoundError, match="No trained model bundle"):
         adapter.score_and_explain(str(train_dyn["txId"].iloc[0]), "elliptic_full_causal")
 
 
@@ -142,7 +142,7 @@ def test_elliptic_adapter_rejects_orphan_edge_referencing_unknown_txid(tmp_path:
     pd.concat([edges_df, orphan_row], ignore_index=True).to_csv(paths_raw["edgelist"], index=False)
 
     adapter = EllipticAdapter(
-        settings=Settings(project_root=Path(__file__).resolve().parents[2]),
+        settings=Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2]),
         elliptic_dir=raw_el_dir,
         processed_dir=tmp_path / "processed" / "elliptic_orphan",
         db_path=tmp_path / "db" / "aml.db",

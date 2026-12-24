@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import operator
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from pydantic import Field, model_validator
 
@@ -142,6 +142,8 @@ class ExplainabilityReport(StrictBaseModel):
     anonymized_feature_dominant: bool
     anonymized_feature_share: float = Field(ge=0.0, le=1.0)
     topology_feature_share: float = Field(ge=0.0, le=1.0)
+    attribution_share_scope: Literal["top_k_attributions"] = "top_k_attributions"
+    all_feature_graph_contribution_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
     explanation_notes: str = Field(min_length=5)
     claims: list[GroundedClaim] = Field(min_length=1)
 
@@ -207,6 +209,7 @@ class InvestigationState(TypedDict):
     compliance_assessment: dict[str, Any] | None
     final_report: dict[str, Any] | None
     verification_result: dict[str, Any] | None
+    narrative: NotRequired[dict[str, Any] | None]
     grounding_passed: bool
     grounding_warnings: list[str]
     retry_count: int

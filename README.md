@@ -43,7 +43,7 @@ flowchart TB
 - **Python**: `3.12+` (virtual environment at `.venv`)
 - **Node.js & npm**: `Node 20+` (`Node 22/24` verified; use **`npm.cmd`** on Windows PowerShell without modifying execution policies)
 - **Docker Desktop / Docker Compose**: Compose v2+ (`neo4j:5.26-community`, optional `mlops` profile for MLflow, containerized `api` and `frontend`)
-- **Optional Local LLM**: [Ollama](https://ollama.com/) (`LLM_PROVIDER=ollama`) or OpenAI (`LLM_PROVIDER=openai`); defaults cleanly to `LLM_PROVIDER=deterministic` for reproducible offline execution and automated tests.
+- **Optional Local LLM**: [Ollama](https://ollama.com/) (`LLM_PROVIDER=ollama`), OpenAI (`LLM_PROVIDER=openai`), or Google Gemini (`LLM_PROVIDER=gemini` with `GEMINI_API_KEY` and `GEMINI_MODEL`; falls back to the deterministic provider when Gemini is unavailable or over quota); defaults cleanly to `LLM_PROVIDER=deterministic` for reproducible offline execution and automated tests.
 
 ---
 
@@ -57,7 +57,7 @@ Copy-Item .env.example .env
 
 Key environment variables:
 - `NEO4J_USER` / `NEO4J_PASSWORD`: Required before starting Neo4j or API containers.
-- `LLM_PROVIDER`: `deterministic` (default) | `ollama` | `openai`.
+- `LLM_PROVIDER`: `deterministic` (default) | `gemini` | `ollama` | `openai`.
 - `ENABLE_EVALUATION_LABEL_ENDPOINT`: Defaults to `false` (returns HTTP `403` RFC 7807 on `/api/v1/evaluation/labels/...`).
 - `API_AUTH_KEY`: Optional shared `X-API-Key` header guard across operational endpoints.
 

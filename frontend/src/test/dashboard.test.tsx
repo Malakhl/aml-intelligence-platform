@@ -143,6 +143,18 @@ const ELLIPTIC_GRAPH: EllipticTxGraphPayload = {
 };
 
 const SAMPLE_SAR: StructuredSarReport = {
+  case_file: {
+    explanation: {
+      source: "recomputed",
+      source_note: "Written from evidence computed again.",
+      paragraphs: [{ title: "Graph Context", text: "The transaction had 2 incoming links." }],
+      evidence: [],
+    },
+    export_check: { passed: true, stored_as_verified: true, issues: [] },
+    key_tables: [],
+    information_not_in_dataset: [],
+    review_checklist: ["Collect the missing information."],
+  },
   header: {
     report_id: "sar_inv_test_001",
     investigation_id: "inv_test_001",
@@ -481,6 +493,10 @@ describe("AML Intelligence Dashboard Phase 07 Tests", () => {
     await waitFor(() => {
       expect(screen.getByTestId("sar-preview-container")).toBeInTheDocument();
     });
+    const explanation = screen.getByTestId("sar-case-explanation");
+    expect(explanation).toHaveTextContent("Written from evidence computed again.");
+    expect(explanation).toHaveTextContent("The transaction had 2 incoming links.");
+    expect(explanation).toHaveTextContent("Collect the missing information.");
     expect(screen.getByText(/Raw Quantitative Evidence/i)).toBeInTheDocument();
     expect(screen.getByText(/Verified Grounded Claims & AI-Compiled Narrative/i)).toBeInTheDocument();
 

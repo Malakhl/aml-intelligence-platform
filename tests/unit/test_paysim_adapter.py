@@ -9,7 +9,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from core.config import Settings
-from core.exceptions import ConfigurationError, DatasetIntegrityError
+from core.exceptions import ConfigurationError, DatasetIntegrityError, ModelBundleNotFoundError
 from datasets.acquisition import compute_file_sha256
 from datasets.paysim_adapter import (
     PAYSIM_FORBIDDEN_SPLIT_COLUMNS,
@@ -30,7 +30,7 @@ def test_paysim_adapter_chunked_splits_record_id_and_label_isolation(tmp_path: P
     csv_path = generate_paysim_fixture(raw_ps_dir, seed=42, num_rows=120)
     expected_sha256 = compute_file_sha256(csv_path)
 
-    settings = Settings(project_root=Path(__file__).resolve().parents[2])
+    settings = Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2])
     adapter = PaySimAdapter(
         settings=settings,
         paysim_dir=raw_ps_dir,
@@ -94,7 +94,7 @@ def test_paysim_adapter_sync_sqlite_and_registry(tmp_path: Path) -> None:
     csv_path = generate_paysim_fixture(raw_ps_dir, seed=99, num_rows=60)
     file_sha256 = compute_file_sha256(csv_path)
 
-    settings = Settings(project_root=Path(__file__).resolve().parents[2])
+    settings = Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2])
     adapter = PaySimAdapter(
         settings=settings,
         paysim_dir=raw_ps_dir,
@@ -130,6 +130,7 @@ def test_paysim_adapter_validation_errors_and_deferred_methods(tmp_path: Path) -
     raw_ps_dir = tmp_path / "raw" / "paysim"
     csv_path = generate_paysim_fixture(raw_ps_dir, seed=7, num_rows=20)
     settings = Settings(
+        _env_file=None,
         project_root=Path(__file__).resolve().parents[2],
         paysim_expected_sha256="f" * 64,
     )
@@ -151,13 +152,13 @@ def test_paysim_adapter_validation_errors_and_deferred_methods(tmp_path: Path) -
     }
     with pytest.raises(ConfigurationError, match="test_start_step"):
         PaySimAdapter(
-            settings=Settings(project_root=Path(__file__).resolve().parents[2]),
+            settings=Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2]),
             datasets_cfg=bad_cfg,
             paysim_dir=raw_ps_dir,
         )
 
     valid_adapter = PaySimAdapter(
-        settings=Settings(project_root=Path(__file__).resolve().parents[2]),
+        settings=Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2]),
         paysim_dir=raw_ps_dir,
         processed_dir=tmp_path / "processed" / "ps_deferred",
         filename=csv_path.name,
@@ -167,7 +168,7 @@ def test_paysim_adapter_validation_errors_and_deferred_methods(tmp_path: Path) -
     sample_rid = pd.read_parquet(split_map["test"])["record_id"].iloc[0]
     subgraph = valid_adapter.extract_subgraph(sample_rid, hops=2, max_nodes=60)
     assert subgraph.focal_record_id == sample_rid
-    with pytest.raises(ConfigurationError, match="No trained bundle found"):
+    with pytest.raises(ModelBundleNotFoundError, match="No trained model bundle"):
         valid_adapter.score_and_explain(sample_rid, "paysim_pre_tx_causal")
 
 
@@ -224,7 +225,7 @@ def test_paysim_adapter_preserves_unsorted_csv_row_index_zero_before_splitting(t
     file_sha256 = compute_file_sha256(unsorted_csv)
 
     adapter = PaySimAdapter(
-        settings=Settings(project_root=Path(__file__).resolve().parents[2]),
+        settings=Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2]),
         paysim_dir=raw_ps_dir,
         processed_dir=proc_ps_dir,
         filename="unsorted.csv",

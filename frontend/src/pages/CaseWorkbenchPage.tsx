@@ -25,6 +25,7 @@ import { GraphExplorer } from "../components/graph/GraphExplorer";
 import { AgentTimeline } from "../components/investigation/AgentTimeline";
 import { DispositionPanel } from "../components/investigation/DispositionPanel";
 import { EvidenceGroundingBadge } from "../components/investigation/EvidenceGroundingBadge";
+import { NarrativePanel } from "../components/investigation/NarrativePanel";
 import { SarExportButtons } from "../components/reports/SarExportButtons";
 import { FeatureGroupBreakdown } from "../components/xai/FeatureGroupBreakdown";
 import { ShapWaterfallChart } from "../components/xai/ShapWaterfallChart";
@@ -542,6 +543,8 @@ export function CaseWorkbenchPage(): React.ReactElement {
                     />
                   </div>
                 </div>
+
+                <NarrativePanel narrative={activeInv.narrative} />
               </div>
             )}
           </div>

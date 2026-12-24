@@ -219,6 +219,29 @@ export function ReportsPage(): React.ReactElement {
                   </div>
                 </div>
 
+                {sar.case_file && (
+                  <div className="panel-card p-5 space-y-3 text-xs" data-testid="sar-case-explanation">
+                    <h3 className="border-b border-slate-800 pb-2 text-sm font-bold text-slate-100">
+                      Case Explanation
+                    </h3>
+                    <p className="text-slate-400">{sar.case_file.explanation.source_note}</p>
+                    {sar.case_file.explanation.paragraphs.map((item) => (
+                      <div key={item.title}>
+                        <h4 className="font-semibold text-slate-200">{item.title}</h4>
+                        <p className="mt-0.5 leading-relaxed text-slate-300">{item.text}</p>
+                      </div>
+                    ))}
+                    <div>
+                      <h4 className="font-semibold text-slate-200">Analyst checklist</h4>
+                      <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-slate-300">
+                        {sar.case_file.review_checklist.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                )}
+
                 {/* Section A: Raw Quantitative Evidence (Strictly Separated) */}
                 <div className="panel-card p-5 space-y-3 text-xs border-cyan-500/30">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2">
@@ -287,6 +310,14 @@ export function ReportsPage(): React.ReactElement {
                       </span>
                     )}
                   </div>
+
+                  {sar.verified_grounded_claims.grounding_warnings.length > 0 && (
+                    <ul className="list-disc space-y-0.5 pl-4 text-amber-200">
+                      {sar.verified_grounded_claims.grounding_warnings.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  )}
 
                   <p className="text-slate-100 leading-relaxed">
                     {sar.compiled_agent_narrative.executive_summary}

@@ -99,6 +99,8 @@ flowchart TB
 | `src/xai/shap_engine.py` | `TreeExplainer` local attributions, global feature group breakdown, semantic dictionary | Never invent human-readable meanings for Elliptic anonymized features `feat_2..feat_166` |
 | `src/agents/` (`providers/*`, `nodes/*.py`, `graph.py`, `verifier.py`) | 4-agent LangGraph investigation orchestration, Ollama/OpenAI/Deterministic providers, groundedness gate | Never fabricate IDs, scores, ground-truth labels, or unsupported regulatory determinations |
 | `src/reporting/sar_exporter.py` | Structured SAR investigation export in JSON, HTML (Jinja2), and PDF formats | Never export unverified ground-truth evaluation labels inside operational SAR reports |
+| `src/reporting/sar_case_file.py` | Case explanation, second verification at export, key network tables, and analyst checklist for the SAR | Never call an LLM or change the stored investigation |
+| `src/agents/evidence_review.py` | Finds evidence an agent left out and free text it invented; sends it through the bounded retry loop | Never accept text that the case evidence does not support |
 | `src/storage/` (`sqlite_repo.py`, `artifact_store.py`) | Operational case queue, investigation traces, analyst dispositions, Parquet/model I/O | Never overwrite immutable raw datasets or raw audit logs |
 | `src/api/` (`main.py`, `routers/*.py`) | FastAPI lifecycle, dependency injection, REST endpoints, SAR export, SSE agent streaming | Never execute heavy full-dataset model training synchronously inside an HTTP request |
 | `notebooks/` (`paysim_eda.ipynb`, `elliptic_eda.ipynb`) | Academic exploratory data analysis on PaySim and Elliptic temporal/label/topology distributions | Never modify raw source data or leak test-set distributions into modeling thresholds |
@@ -622,7 +624,7 @@ CREATE TABLE IF NOT EXISTS investigations (
     dataset_id              TEXT NOT NULL,
     record_id               TEXT NOT NULL,
     model_run_id            TEXT NOT NULL,
-    execution_mode          TEXT NOT NULL,         -- 'llm' | 'deterministic_fallback'
+    execution_mode          TEXT NOT NULL,         -- Source of the official report: 'deterministic' | 'llm' | 'mixed' | 'deterministic_fallback'
     status                  TEXT NOT NULL,         -- 'RUNNING' | 'COMPLETED' | 'FAILED'
     grounding_verified      INTEGER NOT NULL,      -- 0 or 1
     grounding_warnings_json TEXT NOT NULL,

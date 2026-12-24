@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS scored_records (
     entity_focus_label      TEXT NOT NULL,
     model_run_id            TEXT NOT NULL,
     feature_track           TEXT NOT NULL,
+    feature_source_track    TEXT,
     raw_probability         REAL NOT NULL,
     calibrated_probability  REAL NOT NULL,
     risk_score              REAL NOT NULL,
@@ -67,6 +68,13 @@ CREATE TABLE IF NOT EXISTS investigations (
     final_report_json       TEXT NOT NULL,
     analyst_disposition     TEXT,
     analyst_notes           TEXT,
+    pattern_agent_mode      TEXT,
+    pattern_analysis_json   TEXT,
+    pattern_agent_fallback_reason TEXT,
+    requested_provider      TEXT,
+    actual_provider         TEXT,
+    deterministic_fallback_used INTEGER,
+    narrative_json          TEXT,
     created_at              TEXT NOT NULL,
     updated_at              TEXT NOT NULL
 );
@@ -124,7 +132,43 @@ def sqlite_session(db_path: Path) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+# Nullable columns added after the first investigations schema. Existing databases keep
+# their rows; `initialize_database` adds missing columns in place.
+INVESTIGATION_COLUMN_MIGRATIONS: dict[str, str] = {
+    "pattern_agent_mode": "TEXT",
+    "pattern_analysis_json": "TEXT",
+    "pattern_agent_fallback_reason": "TEXT",
+    "requested_provider": "TEXT",
+    "actual_provider": "TEXT",
+    "deterministic_fallback_used": "INTEGER",
+    "narrative_json": "TEXT",
+}
+
+
+SCORED_RECORD_COLUMN_MIGRATIONS: dict[str, str] = {
+    "feature_source_track": "TEXT",
+}
+
+
+def _migrate_scored_records_table(conn: sqlite3.Connection) -> None:
+    """Add newer nullable provenance columns to a pre-existing scored_records table."""
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(scored_records);")}
+    for column, column_type in SCORED_RECORD_COLUMN_MIGRATIONS.items():
+        if column not in existing:
+            conn.execute(f"ALTER TABLE scored_records ADD COLUMN {column} {column_type};")
+
+
+def _migrate_investigations_table(conn: sqlite3.Connection) -> None:
+    """Add newer nullable investigation columns to a pre-existing table."""
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(investigations);")}
+    for column, column_type in INVESTIGATION_COLUMN_MIGRATIONS.items():
+        if column not in existing:
+            conn.execute(f"ALTER TABLE investigations ADD COLUMN {column} {column_type};")
+
+
 def initialize_database(db_path: Path) -> None:
     """Create all operational, audit, and isolated evaluation-label tables if absent."""
     with sqlite_session(db_path) as conn:
         conn.executescript(SCHEMA_DDL)
+        _migrate_scored_records_table(conn)
+        _migrate_investigations_table(conn)

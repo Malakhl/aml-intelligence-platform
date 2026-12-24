@@ -123,7 +123,7 @@ def test_paysim_mutating_isFraud_and_isFlaggedFraud_keeps_feature_matrices_ident
         )
         proc_dir = tmp_path / name / "proc" / "paysim"
         adapter = PaySimAdapter(
-            settings=Settings(project_root=Path(__file__).resolve().parents[2]),
+            settings=Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2]),
             paysim_dir=raw_dir,
             processed_dir=proc_dir,
             filename="ps.csv",
@@ -212,7 +212,7 @@ def test_elliptic_retains_unknown_nodes_in_prefix_topology(tmp_path: Path) -> No
     generate_elliptic_fixture(raw_el, seed=42, num_nodes=90)
 
     adapter = EllipticAdapter(
-        settings=Settings(project_root=Path(__file__).resolve().parents[2]),
+        settings=Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2]),
         elliptic_dir=raw_el,
         processed_dir=proc_el,
     )

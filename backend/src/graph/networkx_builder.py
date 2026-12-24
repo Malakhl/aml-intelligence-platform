@@ -10,7 +10,14 @@ import networkx as nx
 import pandas as pd
 import pyarrow.parquet as pq
 
-from core.exceptions import ConfigurationError, DataLeakageError
+from core.exceptions import ConfigurationError, DataLeakageError, ProvenanceMismatchError
+from domain.enums import DatasetId
+from ml.provenance import verify_elliptic_identity, verify_paysim_provenance
+from ml.split_resolution import (
+    resolve_record_across_splits,
+    resolve_record_split,
+    resolve_split_record,
+)
 from datasets._split_utils import assert_columns_absent
 from domain.contracts import (
     EllipticFlowEdge,
@@ -434,7 +441,6 @@ def extract_paysim_subgraph_from_splits(
     if not existing:
         raise ConfigurationError(f"PaySim split Parquets not found under {splits_dir}.")
 
-    focal_df: pd.DataFrame | None = None
     cols = [
         "record_id",
         "source_row_index",
@@ -452,17 +458,22 @@ def extract_paysim_subgraph_from_splits(
             _PAYSIM_FORBIDDEN_COLS,
             context=f"PaySim split ({path.name})",
         )
-        hit = pq.read_table(
-            str(path),
-            columns=cols,
-            filters=[("record_id", "==", record_id)],
-        ).to_pandas()
-        if not hit.empty:
-            focal_df = hit.iloc[[0]]
-            break
 
-    if focal_df is None or focal_df.empty:
+    resolved = resolve_record_split(
+        DatasetId.PAYSIM,
+        record_id,
+        processed_paysim_dir,
+        file_kind="splits",
+        columns=cols,
+    )
+    focal_df = resolved.frame[cols].copy()
+    if focal_df.empty:
         raise KeyError(f"PaySim record_id '{record_id}' not found in processed splits.")
+    verify_paysim_provenance(
+        record_id=record_id,
+        split_row=focal_df.iloc[0].to_dict(),
+        processed_dir=processed_paysim_dir,
+    )
 
     focal_step = int(focal_df.iloc[0]["step"])
     min_prior = max(1, focal_step - lookback_hours)
@@ -499,7 +510,6 @@ def extract_elliptic_subgraph_from_splits(
     if not existing:
         raise ConfigurationError(f"Elliptic split Parquets not found under {splits_dir}.")
 
-    focal_step: int | None = None
     for path in existing:
         pf = pq.ParquetFile(str(path))
         assert_columns_absent(
@@ -507,17 +517,17 @@ def extract_elliptic_subgraph_from_splits(
             _ELLIPTIC_FORBIDDEN_COLS,
             context=f"Elliptic split ({path.name})",
         )
-        hit = pq.read_table(
-            str(path),
-            columns=["txId", "time_step"],
-            filters=[("txId", "==", str(tx_id))],
-        ).to_pandas()
-        if not hit.empty:
-            focal_step = int(hit.iloc[0]["time_step"])
-            break
 
-    if focal_step is None:
-        raise KeyError(f"Elliptic txId '{tx_id}' not found in processed splits.")
+    resolved = resolve_record_split(
+        DatasetId.ELLIPTIC,
+        str(tx_id),
+        processed_elliptic_dir,
+        file_kind="splits",
+        columns=["txId", "time_step"],
+        id_column="txId",
+    )
+    focal_step = int(resolved.row["time_step"])
+    verify_elliptic_identity(str(tx_id), focal_step, split_row=resolved.row)
 
     node_frames: list[pd.DataFrame] = []
     for path in existing:

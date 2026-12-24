@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -11,9 +13,14 @@ import pandas as pd
 import shap
 import xgboost as xgb
 
+from core.exceptions import ShapAdditivityError
+from ml.model_cache import get_model_info, get_shap_cache_entry, set_shap_cache_entry
 from domain.contracts import ShapFeatureAttribution
 from domain.enums import DatasetId
 from features.feature_registry import get_feature_metadata
+_SHAP_USE_LOCK = threading.RLock()
+
+
 from xai.feature_translator import (
     compute_graph_contribution_ratio,
     compute_group_shap_breakdown,
@@ -36,6 +43,47 @@ class BatchShapResult:
 def create_xgb_tree_explainer(model: xgb.XGBClassifier) -> shap.TreeExplainer:
     """Construct exact path-dependent TreeExplainer over an XGBoost binary classifier."""
     return shap.TreeExplainer(model, feature_perturbation="tree_path_dependent")
+
+
+def get_cached_tree_explainer(
+    model: xgb.XGBClassifier,
+    dataset_id: DatasetId,
+    feature_names: Sequence[str],
+    *,
+    run_id: str | None = None,
+    model_digest: str | None = None,
+) -> shap.TreeExplainer:
+    """Return a cached TreeExplainer, isolated by dataset, run, digest, and features."""
+    info = get_model_info(model)
+    if run_id is None and info is not None:
+        run_id = info[1]
+    if model_digest is None and info is not None:
+        model_digest = info[2]
+    if run_id is None:
+        run_id = f"id:{id(model)}"
+    if model_digest is None:
+        model_digest = f"id:{id(model)}"
+    cache_key = (
+        getattr(dataset_id, "value", str(dataset_id)),
+        str(run_id),
+        str(model_digest),
+        tuple(feature_names),
+    )
+    cached = get_shap_cache_entry(cache_key)
+    if cached is not None:
+        return cached
+
+    # Hold the cache lock while constructing so concurrent callers cannot build
+    # duplicate explainers or corrupt the LRU.
+    from ml.model_cache import _shap_cache_lock
+
+    with _shap_cache_lock:
+        cached = get_shap_cache_entry(cache_key)
+        if cached is not None:
+            return cached
+        explainer = create_xgb_tree_explainer(model)
+        set_shap_cache_entry(cache_key, explainer)
+        return explainer
 
 
 def _normalize_expected_value(expected_value: Any) -> float:
@@ -99,7 +147,7 @@ def assert_shap_additivity(
     reconstructed = float(base_value) + np.sum(shap_values, axis=1)
     max_err = float(np.max(np.abs(reconstructed - raw_margins)))
     if max_err >= tol:
-        raise ValueError(
+        raise ShapAdditivityError(
             f"SHAP log-odds additivity check failed: max_err={max_err:.6g} >= tol={tol:.6g}."
         )
     return max_err
@@ -119,10 +167,15 @@ def explain_xgboost_batch(
         raise ValueError("Cannot compute SHAP explanations on an empty DataFrame.")
 
     feature_names = list(X_df.columns)
-    active_explainer = explainer or create_xgb_tree_explainer(model)
+    if explainer is None:
+        active_explainer = get_cached_tree_explainer(model, dataset_id, feature_names)
+    else:
+        active_explainer = explainer
     # Run shap_values() first: shap updates TreeExplainer.expected_value from XGBoost tree metadata during call.
-    raw_shap = active_explainer.shap_values(X_df)
-    base_value = _normalize_expected_value(active_explainer.expected_value)
+    # TreeExplainer is not assumed to be thread-safe; hold a lock while using it.
+    with _SHAP_USE_LOCK:
+        raw_shap = active_explainer.shap_values(X_df)
+        base_value = _normalize_expected_value(active_explainer.expected_value)
     shap_arr = _normalize_shap_array(raw_shap, expected_rows=len(X_df), expected_cols=len(feature_names))
     raw_margins = _compute_raw_margins(model, X_df)
     max_err = assert_shap_additivity(base_value, shap_arr, raw_margins, tol=tol)
@@ -200,6 +253,7 @@ def compute_global_shap_summary(
 
     return {
         "sample_count": int(len(X_sample_df)),
+        "share_scope": "all_features",
         "base_value": round(batch.base_value, 6),
         "max_additivity_error": batch.max_additivity_error,
         "feature_group_shares": group_shares,

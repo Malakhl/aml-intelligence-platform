@@ -46,7 +46,7 @@ export function AgentTimeline({
         </div>
         {executionMode && (
           <span className="rounded border border-slate-700 bg-navy-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-            mode: {executionMode}
+            report source: {executionMode}
           </span>
         )}
       </div>
