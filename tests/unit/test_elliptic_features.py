@@ -92,7 +92,7 @@ def test_elliptic_feature_parquet_pipeline_end_to_end(tmp_path: Path) -> None:
     generate_elliptic_fixture(raw_el, seed=42, num_nodes=90)
 
     adapter = EllipticAdapter(
-        settings=Settings(project_root=Path(__file__).resolve().parents[2]),
+        settings=Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2]),
         elliptic_dir=raw_el,
         processed_dir=proc_el,
     )

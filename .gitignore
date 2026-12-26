@@ -49,6 +49,3 @@ frontend/dist/
 *.log
 .DS_Store
 Thumbs.db
-
-# Large datasets & local artifacts
-data/

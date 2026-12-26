@@ -82,6 +82,7 @@ def _build_sar_for_investigation(
         assessment=assessment,
         pattern_report=pattern_report,
         typology_rules=rules,
+        risk_tiers=settings.load_yaml_config("models.yaml")["risk_tiers"],
     )
 
 

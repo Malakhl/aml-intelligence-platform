@@ -32,6 +32,7 @@ from api.schemas import (
     PlanQueryResponse,
 )
 from core.config import Settings
+from core.exceptions import StaleInvestigationError
 from domain.enums import DatasetId
 from storage.repositories import InvestigationRepository
 
@@ -130,7 +131,7 @@ def run_copilot_plan_query(
 
 @router.get(
     "/{investigation_id}/stream",
-    summary="Stream Server-Sent Events (SSE) execution steps for an investigation",
+    summary="Replay the recorded agent steps of a finished investigation as SSE",
 )
 def stream_investigation(
     investigation_id: str,
@@ -196,12 +197,16 @@ def patch_disposition(
 ) -> InvestigationDetailResponse:
     if not _SAFE_ID_RE.match(investigation_id):
         raise HTTPException(status_code=422, detail="Invalid investigation_id format.")
-    updated = inv_repo.update_analyst_disposition(
-        investigation_id,
-        disposition=req.disposition.value,
-        notes=req.notes,
-        actor=req.actor,
-    )
+    try:
+        updated = inv_repo.update_analyst_disposition(
+            investigation_id,
+            disposition=req.disposition.value,
+            notes=req.notes,
+            actor=req.actor,
+            expected_updated_at=req.expected_updated_at,
+        )
+    except StaleInvestigationError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Investigation '{investigation_id}' not found.")
     return InvestigationDetailResponse.model_validate(updated)

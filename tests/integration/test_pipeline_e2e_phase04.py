@@ -7,7 +7,6 @@ import sqlite3
 from pathlib import Path
 
 import mlflow
-import pandas as pd
 
 import run_batch_scoring
 import run_ingestion

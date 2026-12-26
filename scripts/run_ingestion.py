@@ -18,7 +18,6 @@ from core.exceptions import AMLPlatformError
 from core.logging import configure_logging
 from datasets.elliptic_adapter import EllipticAdapter
 from datasets.paysim_adapter import PaySimAdapter
-from domain.enums import DatasetId
 from graph.neo4j_client import Neo4jClient
 from graph.neo4j_schema import (
     load_elliptic_graph,

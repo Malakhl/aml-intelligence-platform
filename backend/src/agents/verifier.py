@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import operator as py_op
 import re
@@ -141,6 +143,37 @@ _FORBIDDEN_QUALITATIVE_ASSERTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bprior criminal\b", re.IGNORECASE),
     re.compile(r"\bproves? money laundering\b", re.IGNORECASE),
 )
+
+
+def compute_report_hash(report: InvestigationReport | dict[str, Any] | None) -> str | None:
+    """Return a deterministic SHA-256 hash of the canonical SAR report representation.
+
+    Valid reports are normalized through `InvestigationReport` so that key order,
+    defaults, and JSON-mode serialization cannot change the hash. Invalid dicts are
+    hashed with sorted keys so that binding still fails closed on mismatch.
+    """
+    if report is None:
+        return None
+    if isinstance(report, InvestigationReport):
+        normalized: Any = report.model_dump(mode="json")
+    elif isinstance(report, dict):
+        try:
+            normalized = InvestigationReport.model_validate(report).model_dump(mode="json")
+        except (ValidationError, ValueError, TypeError):
+            normalized = dict(report)
+    else:
+        return None
+    try:
+        canonical = json.dumps(
+            normalized,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            default=str,
+        )
+    except (TypeError, ValueError):
+        return None
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _unwrap(val: Any) -> Any:

@@ -1,0 +1,712 @@
+{
+  "recommended_action": "ESCALATE_STR_REVIEW",
+  "final_report": {
+    "executive_summary": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has calibrated risk score equal to 92.5 out of 100. Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has calibrated probability equal to 0.925. Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef is classified in risk tier equal to CRITICAL. Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef exhibits graph topology SHAP share equal to 0.3393. Feature amount on record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef contributed SHAP log-odds equal to 1.85. Transfer ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has transaction type equal to TRANSFER. Transfer ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has amount equal to 150000.0. Account C100 has prior-window out-degree equal to 4. Deterministic pattern detector flagged heuristic LAYERING on case ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef (LAYERING).",
+    "summary_claims": [
+      {
+        "claim_id": "ex_risk_score",
+        "section": "executive_summary",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "HAS_RISK_SCORE",
+          "operator": "==",
+          "value": 92.5,
+          "unit": "score_0_100",
+          "attribute_key": null
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "risk_score",
+            "expected_value": 92.5
+          }
+        ],
+        "rendered_statement": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has calibrated risk score equal to 92.5 out of 100."
+      },
+      {
+        "claim_id": "ex_cal_prob",
+        "section": "executive_summary",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "HAS_CALIBRATED_PROBABILITY",
+          "operator": "==",
+          "value": 0.925,
+          "unit": "probability",
+          "attribute_key": null
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "calibrated_probability",
+            "expected_value": 0.925
+          }
+        ],
+        "rendered_statement": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has calibrated probability equal to 0.925."
+      },
+      {
+        "claim_id": "ex_risk_tier",
+        "section": "executive_summary",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "HAS_RISK_TIER",
+          "operator": "==",
+          "value": "CRITICAL",
+          "unit": null,
+          "attribute_key": null
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "risk_tier",
+            "expected_value": "CRITICAL"
+          }
+        ],
+        "rendered_statement": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef is classified in risk tier equal to CRITICAL."
+      },
+      {
+        "claim_id": "ex_graph_ratio",
+        "section": "executive_summary",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "HAS_GRAPH_CONTRIBUTION_RATIO",
+          "operator": "==",
+          "value": 0.3393,
+          "unit": "ratio",
+          "attribute_key": null
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "graph_contribution_ratio",
+            "expected_value": 0.3393
+          }
+        ],
+        "rendered_statement": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef exhibits graph topology SHAP share equal to 0.3393."
+      },
+      {
+        "claim_id": "ex_shap_0",
+        "section": "executive_summary",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "HAS_SHAP_ATTRIBUTION",
+          "operator": "==",
+          "value": 1.85,
+          "unit": "log_odds",
+          "attribute_key": "amount"
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "top_attributions[0].shap_value",
+            "expected_value": 1.85
+          }
+        ],
+        "rendered_statement": "Feature amount on record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef contributed SHAP log-odds equal to 1.85."
+      },
+      {
+        "claim_id": "tr_ps_tx_type",
+        "section": "executive_summary",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "TRANSFER_HAS_TYPE",
+          "operator": "==",
+          "value": "TRANSFER",
+          "unit": null,
+          "attribute_key": null
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "subgraph.edges[2].tx_type",
+            "expected_value": "TRANSFER"
+          }
+        ],
+        "rendered_statement": "Transfer ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has transaction type equal to TRANSFER."
+      },
+      {
+        "claim_id": "tr_ps_tx_amount",
+        "section": "executive_summary",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "TRANSFER_HAS_AMOUNT",
+          "operator": "==",
+          "value": 150000.0,
+          "unit": "currency_units",
+          "attribute_key": null
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "subgraph.edges[2].amount",
+            "expected_value": 150000.0
+          }
+        ],
+        "rendered_statement": "Transfer ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has amount equal to 150000.0."
+      },
+      {
+        "claim_id": "tr_ps_orig_out_deg",
+        "section": "executive_summary",
+        "proposition": {
+          "subject_id": "C100",
+          "predicate": "ACCOUNT_HAS_OUT_DEGREE",
+          "operator": "==",
+          "value": 4,
+          "unit": "count",
+          "attribute_key": null
+        },
+        "evidence_refs": [
+          {
+            "record_id": "C100",
+            "source_path": "subgraph.nodes[1].out_degree_window",
+            "expected_value": 4
+          }
+        ],
+        "rendered_statement": "Account C100 has prior-window out-degree equal to 4."
+      },
+      {
+        "claim_id": "tr_pat_0_layering",
+        "section": "executive_summary",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "DETECTED_GRAPH_PATTERN",
+          "operator": "==",
+          "value": "LAYERING",
+          "unit": null,
+          "attribute_key": "LAYERING"
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "pattern_report.patterns_detected[0].pattern_type",
+            "expected_value": "LAYERING"
+          }
+        ],
+        "rendered_statement": "Deterministic pattern detector flagged heuristic LAYERING on case ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef (LAYERING)."
+      }
+    ],
+    "typology_mapping": [
+      {
+        "typology_id": "PAYSIM_RAPID_PASSTHROUGH_LAYERING",
+        "typology_label": "Rapid Pass-Through / Layering Proxy",
+        "rationale": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef satisfies configured typology prerequisites for PAYSIM_RAPID_PASSTHROUGH_LAYERING.",
+        "supporting_claim_ids": [
+          "cp_typ_paysim_rapid_passthrough_layering"
+        ]
+      },
+      {
+        "typology_id": "PAYSIM_SMURFING_FAN_IN_OUT",
+        "typology_label": "Structuring / Smurfing (Fan-In / Fan-Out) Proxy",
+        "rationale": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef satisfies configured typology prerequisites for PAYSIM_SMURFING_FAN_IN_OUT.",
+        "supporting_claim_ids": [
+          "cp_typ_paysim_smurfing_fan_in_out"
+        ]
+      }
+    ],
+    "typology_claims": [
+      {
+        "claim_id": "cp_typ_paysim_rapid_passthrough_layering",
+        "section": "typology_mapping",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "MATCHES_TYPOLOGY_RULE",
+          "operator": "==",
+          "value": "PAYSIM_RAPID_PASSTHROUGH_LAYERING",
+          "unit": null,
+          "attribute_key": "PAYSIM_RAPID_PASSTHROUGH_LAYERING"
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "risk_score",
+            "expected_value": 92.5
+          },
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "subgraph.edges[2].tx_type",
+            "expected_value": "TRANSFER"
+          }
+        ],
+        "rendered_statement": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef satisfies configured typology prerequisites for PAYSIM_RAPID_PASSTHROUGH_LAYERING."
+      },
+      {
+        "claim_id": "cp_typ_paysim_smurfing_fan_in_out",
+        "section": "typology_mapping",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "MATCHES_TYPOLOGY_RULE",
+          "operator": "==",
+          "value": "PAYSIM_SMURFING_FAN_IN_OUT",
+          "unit": null,
+          "attribute_key": "PAYSIM_SMURFING_FAN_IN_OUT"
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "risk_score",
+            "expected_value": 92.5
+          },
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "subgraph.edges[2].tx_type",
+            "expected_value": "TRANSFER"
+          }
+        ],
+        "rendered_statement": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef satisfies configured typology prerequisites for PAYSIM_SMURFING_FAN_IN_OUT."
+      }
+    ],
+    "recommended_next_steps": [
+      {
+        "action_code": "ESCALATE_STR_REVIEW",
+        "instruction": "Compliance disposition policy recommends action ESCALATE_STR_REVIEW for record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef.",
+        "supporting_claim_ids": [
+          "cp_disposition"
+        ]
+      }
+    ],
+    "next_step_claims": [
+      {
+        "claim_id": "cp_disposition",
+        "section": "recommended_next_steps",
+        "proposition": {
+          "subject_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+          "predicate": "RECOMMENDS_DISPOSITION",
+          "operator": "==",
+          "value": "ESCALATE_STR_REVIEW",
+          "unit": null,
+          "attribute_key": null
+        },
+        "evidence_refs": [
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "risk_tier",
+            "expected_value": "CRITICAL"
+          },
+          {
+            "record_id": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef",
+            "source_path": "risk_score",
+            "expected_value": 92.5
+          }
+        ],
+        "rendered_statement": "Compliance disposition policy recommends action ESCALATE_STR_REVIEW for record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef."
+      }
+    ],
+    "sentence_bindings": [
+      {
+        "section": "executive_summary",
+        "sentence_index": 0,
+        "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has calibrated risk score equal to 92.5 out of 100.",
+        "supporting_claim_ids": [
+          "ex_risk_score"
+        ]
+      },
+      {
+        "section": "executive_summary",
+        "sentence_index": 1,
+        "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has calibrated probability equal to 0.925.",
+        "supporting_claim_ids": [
+          "ex_cal_prob"
+        ]
+      },
+      {
+        "section": "executive_summary",
+        "sentence_index": 2,
+        "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef is classified in risk tier equal to CRITICAL.",
+        "supporting_claim_ids": [
+          "ex_risk_tier"
+        ]
+      },
+      {
+        "section": "executive_summary",
+        "sentence_index": 3,
+        "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef exhibits graph topology SHAP share equal to 0.3393.",
+        "supporting_claim_ids": [
+          "ex_graph_ratio"
+        ]
+      },
+      {
+        "section": "executive_summary",
+        "sentence_index": 4,
+        "text": "Feature amount on record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef contributed SHAP log-odds equal to 1.85.",
+        "supporting_claim_ids": [
+          "ex_shap_0"
+        ]
+      },
+      {
+        "section": "executive_summary",
+        "sentence_index": 5,
+        "text": "Transfer ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has transaction type equal to TRANSFER.",
+        "supporting_claim_ids": [
+          "tr_ps_tx_type"
+        ]
+      },
+      {
+        "section": "executive_summary",
+        "sentence_index": 6,
+        "text": "Transfer ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has amount equal to 150000.0.",
+        "supporting_claim_ids": [
+          "tr_ps_tx_amount"
+        ]
+      },
+      {
+        "section": "executive_summary",
+        "sentence_index": 7,
+        "text": "Account C100 has prior-window out-degree equal to 4.",
+        "supporting_claim_ids": [
+          "tr_ps_orig_out_deg"
+        ]
+      },
+      {
+        "section": "executive_summary",
+        "sentence_index": 8,
+        "text": "Deterministic pattern detector flagged heuristic LAYERING on case ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef (LAYERING).",
+        "supporting_claim_ids": [
+          "tr_pat_0_layering"
+        ]
+      },
+      {
+        "section": "typology_mapping",
+        "sentence_index": 0,
+        "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef satisfies configured typology prerequisites for PAYSIM_RAPID_PASSTHROUGH_LAYERING.",
+        "supporting_claim_ids": [
+          "cp_typ_paysim_rapid_passthrough_layering"
+        ]
+      },
+      {
+        "section": "typology_mapping",
+        "sentence_index": 1,
+        "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef satisfies configured typology prerequisites for PAYSIM_SMURFING_FAN_IN_OUT.",
+        "supporting_claim_ids": [
+          "cp_typ_paysim_smurfing_fan_in_out"
+        ]
+      },
+      {
+        "section": "recommended_next_steps",
+        "sentence_index": 0,
+        "text": "Compliance disposition policy recommends action ESCALATE_STR_REVIEW for record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef.",
+        "supporting_claim_ids": [
+          "cp_disposition"
+        ]
+      }
+    ],
+    "limitations_and_uncertainty": "PaySim isFraud marks simulated account-takeover/cash-out fraud scenarios and is NOT a confirmed Anti-Money Laundering (AML) label. Risk scores represent behavioral proxy indicators only. Deterministic graph patterns represent investigative heuristics and structural anomalies only. Detection of layering, smurfing, cycles, fan-in/fan-out hubs, or rapid transfers does NOT constitute proof of money laundering. PaySim TreeSHAP decomposition mixes pre-transaction tabular domain features with causal prior-step graph topology features. The top-k causal topology share is 0.3393 and the all-feature graph contribution ratio is 0.3393.",
+    "benign_alternatives": [
+      "Authorized high-value account balance sweep or legitimate merchant payout settlement.",
+      "Scheduled intra-company liquidity consolidation matching elevated prior-step transfer counts."
+    ],
+    "pattern_summary": {
+      "LAYERING": 1,
+      "SMURFING_STRUCTURING": 0,
+      "CIRCULAR_TRANSACTIONS": 0,
+      "FAN_IN": 0,
+      "FAN_OUT": 0,
+      "RAPID_TRANSFERS": 1
+    }
+  },
+  "narratives": {
+    "accepted": {
+      "source": "gemini",
+      "sentences": [
+        {
+          "section": "executive_summary",
+          "sentence_index": 0,
+          "text": "The model places this transfer in the CRITICAL risk tier, with a calibrated risk score of 92.5 out of 100.",
+          "supporting_claim_ids": [
+            "ex_risk_tier",
+            "ex_risk_score"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 1,
+          "text": "The feature amount (the amount was 150,000; +1.85 log-odds) raises the risk estimate.",
+          "supporting_claim_ids": [
+            "ex_shap_0",
+            "ex_raw_0"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 2,
+          "text": "The feature orig_out_tx_count_24h (observed value 4; +0.95 log-odds) raises the risk estimate, and the graph features have a share of 0.3393.",
+          "supporting_claim_ids": [
+            "ex_shap_1",
+            "ex_graph_ratio",
+            "ex_raw_1"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 3,
+          "text": "The transfer has type TRANSFER and an amount of 150,000 simulator currency units.",
+          "supporting_claim_ids": [
+            "tr_ps_tx_type",
+            "tr_ps_tx_amount"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 4,
+          "text": "The sending account has an earlier outgoing count of 4, and the receiving account has an earlier incoming count of 3.",
+          "supporting_claim_ids": [
+            "tr_ps_orig_out_deg",
+            "tr_ps_dest_in_deg"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 5,
+          "text": "The detector flagged the heuristic pattern LAYERING in this case.",
+          "supporting_claim_ids": [
+            "tr_pat_0_layering"
+          ]
+        },
+        {
+          "section": "typology_mapping",
+          "sentence_index": 0,
+          "text": "This transfer meets the configured rule for typology PAYSIM_RAPID_PASSTHROUGH_LAYERING (approximate indicator, not proof that money was moved on).",
+          "supporting_claim_ids": [
+            "cp_typ_paysim_rapid_passthrough_layering"
+          ]
+        },
+        {
+          "section": "typology_mapping",
+          "sentence_index": 1,
+          "text": "This transfer also satisfies the configured typology PAYSIM_SMURFING_FAN_IN_OUT (approximate indicator, not proof).",
+          "supporting_claim_ids": [
+            "cp_typ_paysim_smurfing_fan_in_out"
+          ]
+        },
+        {
+          "section": "recommended_next_steps",
+          "sentence_index": 0,
+          "text": "The compliance policy recommends the action ESCALATE_STR_REVIEW for this transfer.",
+          "supporting_claim_ids": [
+            "cp_disposition"
+          ]
+        }
+      ],
+      "omitted_claim_ids": [],
+      "model": "gemini-test-model",
+      "prompt_version": "narrative-v2",
+      "attempts": 1,
+      "rejection_codes": [],
+      "fallback_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "latency_ms": 12.5
+    },
+    "corrected": {
+      "source": "gemini",
+      "sentences": [
+        {
+          "section": "executive_summary",
+          "sentence_index": 0,
+          "text": "The model places this transfer in the CRITICAL risk tier, with a calibrated risk score of 92.5 out of 100.",
+          "supporting_claim_ids": [
+            "ex_risk_tier",
+            "ex_risk_score"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 1,
+          "text": "The feature amount (the amount was 150,000; +1.85 log-odds) raises the risk estimate.",
+          "supporting_claim_ids": [
+            "ex_shap_0",
+            "ex_raw_0"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 2,
+          "text": "The feature orig_out_tx_count_24h (observed value 4; +0.95 log-odds) raises the risk estimate, and the graph features have a share of 0.3393.",
+          "supporting_claim_ids": [
+            "ex_shap_1",
+            "ex_graph_ratio",
+            "ex_raw_1"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 3,
+          "text": "The transfer has type TRANSFER and an amount of 150,000 simulator currency units.",
+          "supporting_claim_ids": [
+            "tr_ps_tx_type",
+            "tr_ps_tx_amount"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 4,
+          "text": "The sending account has an earlier outgoing count of 4, and the receiving account has an earlier incoming count of 3.",
+          "supporting_claim_ids": [
+            "tr_ps_orig_out_deg",
+            "tr_ps_dest_in_deg"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 5,
+          "text": "The detector flagged the heuristic pattern LAYERING in this case.",
+          "supporting_claim_ids": [
+            "tr_pat_0_layering"
+          ]
+        },
+        {
+          "section": "typology_mapping",
+          "sentence_index": 0,
+          "text": "This transfer meets the configured rule for typology PAYSIM_RAPID_PASSTHROUGH_LAYERING (approximate indicator, not proof that money was moved on).",
+          "supporting_claim_ids": [
+            "cp_typ_paysim_rapid_passthrough_layering"
+          ]
+        },
+        {
+          "section": "typology_mapping",
+          "sentence_index": 1,
+          "text": "This transfer also satisfies the configured typology PAYSIM_SMURFING_FAN_IN_OUT (approximate indicator, not proof).",
+          "supporting_claim_ids": [
+            "cp_typ_paysim_smurfing_fan_in_out"
+          ]
+        },
+        {
+          "section": "recommended_next_steps",
+          "sentence_index": 0,
+          "text": "The compliance policy recommends the action ESCALATE_STR_REVIEW for this transfer.",
+          "supporting_claim_ids": [
+            "cp_disposition"
+          ]
+        }
+      ],
+      "omitted_claim_ids": [],
+      "model": "gemini-test-model",
+      "prompt_version": "narrative-v2",
+      "attempts": 2,
+      "rejection_codes": [
+        [
+          "N6"
+        ]
+      ],
+      "fallback_reason": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "latency_ms": 12.5
+    },
+    "rejected": {
+      "source": "deterministic",
+      "sentences": [
+        {
+          "section": "executive_summary",
+          "sentence_index": 0,
+          "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has calibrated risk score equal to 92.5 out of 100.",
+          "supporting_claim_ids": [
+            "ex_risk_score"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 1,
+          "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has calibrated probability equal to 0.925.",
+          "supporting_claim_ids": [
+            "ex_cal_prob"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 2,
+          "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef is classified in risk tier equal to CRITICAL.",
+          "supporting_claim_ids": [
+            "ex_risk_tier"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 3,
+          "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef exhibits graph topology SHAP share equal to 0.3393.",
+          "supporting_claim_ids": [
+            "ex_graph_ratio"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 4,
+          "text": "Feature amount on record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef contributed SHAP log-odds equal to 1.85.",
+          "supporting_claim_ids": [
+            "ex_shap_0"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 5,
+          "text": "Transfer ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has transaction type equal to TRANSFER.",
+          "supporting_claim_ids": [
+            "tr_ps_tx_type"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 6,
+          "text": "Transfer ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef has amount equal to 150000.0.",
+          "supporting_claim_ids": [
+            "tr_ps_tx_amount"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 7,
+          "text": "Account C100 has prior-window out-degree equal to 4.",
+          "supporting_claim_ids": [
+            "tr_ps_orig_out_deg"
+          ]
+        },
+        {
+          "section": "executive_summary",
+          "sentence_index": 8,
+          "text": "Deterministic pattern detector flagged heuristic LAYERING on case ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef (LAYERING).",
+          "supporting_claim_ids": [
+            "tr_pat_0_layering"
+          ]
+        },
+        {
+          "section": "typology_mapping",
+          "sentence_index": 0,
+          "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef satisfies configured typology prerequisites for PAYSIM_RAPID_PASSTHROUGH_LAYERING.",
+          "supporting_claim_ids": [
+            "cp_typ_paysim_rapid_passthrough_layering"
+          ]
+        },
+        {
+          "section": "typology_mapping",
+          "sentence_index": 1,
+          "text": "Record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef satisfies configured typology prerequisites for PAYSIM_SMURFING_FAN_IN_OUT.",
+          "supporting_claim_ids": [
+            "cp_typ_paysim_smurfing_fan_in_out"
+          ]
+        },
+        {
+          "section": "recommended_next_steps",
+          "sentence_index": 0,
+          "text": "Compliance disposition policy recommends action ESCALATE_STR_REVIEW for record ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_0000003_1234567890abcdef.",
+          "supporting_claim_ids": [
+            "cp_disposition"
+          ]
+        }
+      ],
+      "omitted_claim_ids": [],
+      "model": "gemini-test-model",
+      "prompt_version": "narrative-v2",
+      "attempts": 2,
+      "rejection_codes": [
+        [
+          "N6"
+        ],
+        [
+          "N6"
+        ]
+      ],
+      "fallback_reason": "narrative rejected by the validator",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "latency_ms": 12.5
+    }
+  }
+}

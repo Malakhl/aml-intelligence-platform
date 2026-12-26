@@ -25,6 +25,7 @@ import { GraphExplorer } from "../components/graph/GraphExplorer";
 import { AgentTimeline } from "../components/investigation/AgentTimeline";
 import { DispositionPanel } from "../components/investigation/DispositionPanel";
 import { EvidenceGroundingBadge } from "../components/investigation/EvidenceGroundingBadge";
+import { NarrativePanel } from "../components/investigation/NarrativePanel";
 import { SarExportButtons } from "../components/reports/SarExportButtons";
 import { FeatureGroupBreakdown } from "../components/xai/FeatureGroupBreakdown";
 import { ShapWaterfallChart } from "../components/xai/ShapWaterfallChart";
@@ -130,7 +131,7 @@ export function CaseWorkbenchPage(): React.ReactElement {
     retry: false,
   });
 
-  // Launch 4-agent LangGraph investigation & stream live SSE progress frames
+  // Run the 4-agent investigation, then replay its recorded steps over SSE
   const runInvMutation = useMutation({
     mutationFn: async (mode: "auto" | "deterministic") => {
       sseAbortRef.current?.abort();
@@ -423,7 +424,7 @@ export function CaseWorkbenchPage(): React.ReactElement {
                   </h2>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Closed-world evidence proposition verifier + sentence-claim binding + live SSE stream
+                  Closed-world evidence proposition verifier + sentence-claim binding + recorded agent steps
                 </p>
               </div>
 
@@ -436,7 +437,7 @@ export function CaseWorkbenchPage(): React.ReactElement {
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>
-                    {runInvMutation.isPending ? "Running Agents..." : "Run Investigation (Auto)"}
+                    {runInvMutation.isPending ? "Running Agents (up to 1 min)..." : "Run Investigation (Auto)"}
                   </span>
                 </button>
                 <button
@@ -539,9 +540,12 @@ export function CaseWorkbenchPage(): React.ReactElement {
                       investigationId={activeInv.investigation_id}
                       initialDisposition={activeInv.analyst_disposition}
                       initialNotes={activeInv.analyst_notes}
+                      updatedAt={activeInv.updated_at}
                     />
                   </div>
                 </div>
+
+                <NarrativePanel narrative={activeInv.narrative} />
               </div>
             )}
           </div>

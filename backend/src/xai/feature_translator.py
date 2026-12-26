@@ -50,6 +50,38 @@ def compute_group_shap_breakdown(
     return {k: round(v / grand_total, 6) for k, v in totals.items()}
 
 
+def summarize_attribution_shares(
+    attributions: Sequence[ShapFeatureAttribution],
+) -> dict[str, float]:
+    """Compute anonymized and graph-topology `|SHAP|` shares over one shared denominator.
+
+    The denominator is `sum(|SHAP|)` of the SAME supplied attribution set, so both
+    shares are directly comparable. Top-k sets and all-feature sets are different
+    scopes; `share_scope` names the scope of the returned numbers.
+    """
+    total_abs = 0.0
+    anon_abs = 0.0
+    topo_abs = 0.0
+    for attr in attributions:
+        aval = abs(float(attr.shap_value))
+        total_abs += aval
+        if attr.feature_group in {FeatureGroup.ANONYMIZED_LOCAL, FeatureGroup.ANONYMIZED_NEIGHBOR_AGG}:
+            anon_abs += aval
+        elif attr.feature_group == FeatureGroup.GRAPH_TOPOLOGY:
+            topo_abs += aval
+    if total_abs <= 1e-12:
+        return {
+            "anonymized_feature_share": 0.0,
+            "topology_feature_share": 0.0,
+            "total_abs_shap": 0.0,
+        }
+    return {
+        "anonymized_feature_share": round(min(1.0, max(0.0, anon_abs / total_abs)), 6),
+        "topology_feature_share": round(min(1.0, max(0.0, topo_abs / total_abs)), 6),
+        "total_abs_shap": round(total_abs, 6),
+    }
+
+
 def translate_top_attributions(
     dataset_id: DatasetId,
     feature_names: Sequence[str],

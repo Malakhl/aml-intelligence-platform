@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -17,7 +18,14 @@ import pandas as pd
 import xgboost as xgb
 
 from core.config import Settings, get_settings
-from core.exceptions import ConfigurationError, DataLeakageError
+from core.exceptions import (
+    ConfigurationError,
+    DataLeakageError,
+    InvalidFeatureTrackError,
+    ModelBundleNotFoundError,
+    ModelBundleValidationError,
+    ScoringResourceUnavailableError,
+)
 from core.logging import get_logger
 from domain.enums import DatasetId, FeatureGroup
 from features.feature_registry import get_feature_group_map
@@ -28,7 +36,14 @@ from ml.baselines import (
     train_logistic_regression,
     train_random_forest,
 )
-from ml.calibration import ProbabilityCalibrator, calibrated_prob_to_risk_score
+from ml.calibration import ProbabilityCalibrator
+from ml.model_cache import (
+    _model_cache_lock,
+    get_model_cache_entry,
+    register_model_info,
+    set_model_cache_entry,
+    sha256_file,
+)
 from ml.evaluation import evaluate_binary_predictions, evaluate_per_timestep
 from xai.shap_engine import compute_global_shap_summary
 
@@ -45,6 +60,23 @@ ELLIPTIC_TRAINING_TRACKS: tuple[str, ...] = (
     "elliptic_tabular_paper",
     "elliptic_full_causal",
 )
+
+SUPPORTED_XGBOOST_FAMILY: str = "xgboost"
+_SUPPORTED_CALIBRATION_METHODS: frozenset[str] = frozenset({"isotonic", "sigmoid"})
+_SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9_\-]+$")
+
+
+def supported_feature_tracks(dataset_id: DatasetId) -> tuple[str, ...]:
+    """Return the trained feature tracks that belong to a dataset."""
+    return PAYSIM_TRAINING_TRACKS if dataset_id == DatasetId.PAYSIM else ELLIPTIC_TRAINING_TRACKS
+
+
+def assert_supported_feature_track(dataset_id: DatasetId, feature_track: str) -> None:
+    """Reject a feature track that the dataset does not define."""
+    if feature_track not in supported_feature_tracks(dataset_id):
+        raise InvalidFeatureTrackError(
+            f"Unsupported feature track '{feature_track}' for dataset '{dataset_id.value}'."
+        )
 
 
 @dataclass
@@ -786,6 +818,80 @@ def run_elliptic_training_suite(
     return runs
 
 
+def _read_bundle_metadata(meta_path: Path) -> dict[str, Any]:
+    """Read a bundle metadata.json file into a dict with a typed error on failure."""
+    try:
+        raw = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ModelBundleValidationError("Model bundle metadata is unreadable or not valid JSON.") from exc
+    if not isinstance(raw, dict):
+        raise ModelBundleValidationError("Model bundle metadata must be a JSON object.")
+    return raw
+
+
+def _validate_bundle_consistency(
+    *,
+    dataset_id: DatasetId,
+    feature_track: str,
+    bundle_dir: Path,
+    metadata: dict[str, Any],
+    model: Any,
+    calibrator: Any,
+) -> None:
+    """Reject a bundle whose identity, feature set, model, or calibrator does not match the request."""
+    meta_run_id = metadata.get("run_id")
+    if not isinstance(meta_run_id, str) or not meta_run_id:
+        raise ModelBundleValidationError("Model bundle metadata has no valid run_id.")
+    if bundle_dir.name != meta_run_id:
+        raise ModelBundleValidationError("Model bundle directory does not match its metadata run_id.")
+    if str(metadata.get("dataset_id") or "") != dataset_id.value:
+        raise ModelBundleValidationError(
+            f"Model bundle dataset_id does not match the requested dataset '{dataset_id.value}'."
+        )
+    # A run_id must never bypass feature-track validation.
+    if str(metadata.get("feature_track") or "") != feature_track:
+        raise ModelBundleValidationError(
+            f"Model bundle feature track does not match the requested track '{feature_track}'."
+        )
+
+    if str(metadata.get("model_family") or "") != SUPPORTED_XGBOOST_FAMILY:
+        raise ModelBundleValidationError(
+            f"Unsupported model family in bundle; scoring requires '{SUPPORTED_XGBOOST_FAMILY}'."
+        )
+    if not isinstance(model, xgb.XGBClassifier):
+        raise ModelBundleValidationError("Model artifact is not an XGBoost classifier.")
+
+    feature_names = metadata.get("feature_names")
+    if not isinstance(feature_names, list) or not feature_names:
+        raise ModelBundleValidationError("Model bundle metadata has no feature_names list.")
+    if any(not isinstance(name, str) or not name for name in feature_names):
+        raise ModelBundleValidationError("Model bundle feature_names must be non-empty strings.")
+    if len(set(feature_names)) != len(feature_names):
+        raise ModelBundleValidationError("Model bundle feature_names contain duplicates.")
+
+    params = metadata.get("params") or {}
+    declared_count = params.get("feature_count") if isinstance(params, dict) else None
+    if declared_count is not None and int(declared_count) != len(feature_names):
+        raise ModelBundleValidationError(
+            "Model bundle feature_count does not match its recorded feature_names."
+        )
+
+    booster_names = model.get_booster().feature_names
+    if booster_names is not None and list(booster_names) != list(feature_names):
+        raise ModelBundleValidationError(
+            "Model bundle feature_names order does not match the trained booster feature order."
+        )
+
+    if not isinstance(calibrator, ProbabilityCalibrator):
+        raise ModelBundleValidationError("Calibrator artifact is not a ProbabilityCalibrator.")
+    if calibrator.best_method not in _SUPPORTED_CALIBRATION_METHODS:
+        raise ModelBundleValidationError("Calibrator artifact has no supported calibration method.")
+    if calibrator._estimator is None:  # noqa: SLF001 - explicit fitted-state check on trusted bundle
+        raise ModelBundleValidationError("Calibrator artifact is not fitted.")
+    if not (0.0 <= float(calibrator.decision_threshold) <= 1.0):
+        raise ModelBundleValidationError("Calibrator decision threshold is outside [0, 1].")
+
+
 def load_trained_bundle(
     dataset_id: DatasetId,
     feature_track: str,
@@ -794,29 +900,95 @@ def load_trained_bundle(
     run_id: str | None = None,
     settings: Settings | None = None,
 ) -> tuple[xgb.XGBClassifier, ProbabilityCalibrator, dict[str, Any]]:
-    """Load persisted calibrated XGBoost model, ProbabilityCalibrator, and run metadata."""
+    """Load a validated calibrated XGBoost bundle from the trusted local artifacts directory."""
     active = settings or get_settings()
+    assert_supported_feature_track(dataset_id, feature_track)
     art_dir = artifacts_dir or active.resolve_path(active.data_artifacts_dir)
-    ds_models_dir = art_dir / "models" / dataset_id.value
+    ds_models_dir = (art_dir / "models" / dataset_id.value).resolve()
 
     if run_id is not None:
+        if not _SAFE_RUN_ID_RE.match(run_id):
+            raise ModelBundleValidationError("Requested run_id has an invalid format.")
         bundle_dir = ds_models_dir / run_id
     else:
         pointer_path = ds_models_dir / f"latest_{feature_track}.json"
         if not pointer_path.is_file():
-            raise ConfigurationError(
-                f"No trained bundle found for {dataset_id.value}/{feature_track} at {pointer_path}. "
-                "Run `python scripts/run_training.py` first."
+            raise ModelBundleNotFoundError(
+                f"No trained model bundle is available for dataset '{dataset_id.value}' "
+                f"and feature track '{feature_track}'."
             )
-        pointer = json.loads(pointer_path.read_text(encoding="utf-8"))
-        bundle_dir = Path(pointer["bundle_dir"])
+        try:
+            pointer = json.loads(pointer_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ModelBundleValidationError("Latest-bundle pointer is unreadable or not valid JSON.") from exc
+        bundle_dir = Path(str(pointer.get("bundle_dir") or ""))
         if not bundle_dir.is_dir():
-            bundle_dir = ds_models_dir / pointer["run_id"]
+            bundle_dir = ds_models_dir / str(pointer.get("run_id") or "")
 
-    meta_path = bundle_dir / "metadata.json"
+    resolved_bundle = bundle_dir.resolve()
+    try:
+        resolved_bundle.relative_to(ds_models_dir)
+    except ValueError as exc:
+        raise ModelBundleValidationError(
+            "Model bundle path is outside the trusted local artifacts directory."
+        ) from exc
+
+    meta_path = resolved_bundle / "metadata.json"
     if not meta_path.is_file():
-        raise ConfigurationError(f"Missing model bundle metadata.json in {bundle_dir}.")
-    metadata = json.loads(meta_path.read_text(encoding="utf-8"))
-    model = joblib.load(bundle_dir / "model.joblib")
-    calibrator = joblib.load(bundle_dir / "calibrator.joblib")
-    return model, calibrator, metadata
+        raise ModelBundleNotFoundError(
+            f"No trained model bundle is available for dataset '{dataset_id.value}' "
+            f"and feature track '{feature_track}'."
+        )
+    metadata = _read_bundle_metadata(meta_path)
+    # Metadata identity is checked before any artifact is deserialized.
+    if str(metadata.get("dataset_id") or "") != dataset_id.value or str(
+        metadata.get("feature_track") or ""
+    ) != feature_track:
+        raise ModelBundleValidationError(
+            "Model bundle identity does not match the requested dataset and feature track."
+        )
+
+    model_joblib_path = resolved_bundle / "model.joblib"
+    try:
+        model_digest = sha256_file(model_joblib_path)
+    except OSError as exc:
+        raise ScoringResourceUnavailableError("Model bundle artifacts could not be loaded.") from exc
+    run_id_value = str(metadata.get("run_id") or resolved_bundle.name)
+    cache_key = (dataset_id, run_id_value, model_digest)
+    with _model_cache_lock:
+        cached_bundle = get_model_cache_entry(cache_key)
+        if cached_bundle is not None:
+            cached_model, cached_calibrator, cached_metadata = cached_bundle
+            register_model_info(
+                cached_model,
+                dataset_id,
+                run_id_value,
+                model_digest,
+                cached_metadata.get("feature_names", []),
+            )
+            return cached_model, cached_calibrator, cached_metadata
+
+        try:
+            model = joblib.load(model_joblib_path)
+            calibrator = joblib.load(resolved_bundle / "calibrator.joblib")
+        except Exception as exc:  # noqa: BLE001 - deserialization boundary on trusted local artifacts
+            raise ScoringResourceUnavailableError("Model bundle artifacts could not be loaded.") from exc
+        # Guard against a file changing between digest calculation and deserialization.
+        try:
+            post_load_digest = sha256_file(model_joblib_path)
+        except OSError as exc:
+            raise ScoringResourceUnavailableError("Model bundle artifacts could not be loaded.") from exc
+        if post_load_digest != model_digest:
+            raise ScoringResourceUnavailableError("Model bundle artifacts changed during loading.")
+
+        _validate_bundle_consistency(
+            dataset_id=dataset_id,
+            feature_track=feature_track,
+            bundle_dir=resolved_bundle,
+            metadata=metadata,
+            model=model,
+            calibrator=calibrator,
+        )
+        register_model_info(model, dataset_id, run_id_value, model_digest, metadata.get("feature_names", []))
+        set_model_cache_entry(cache_key, (model, calibrator, metadata))
+        return model, calibrator, metadata

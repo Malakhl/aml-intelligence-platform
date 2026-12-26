@@ -14,7 +14,8 @@ from agents.nodes._common import (
 from agents.providers.base import BaseLLMProvider
 from agents.state import ExplainabilityReport, GroundedClaim, InvestigationState
 from domain.contracts import CanonicalRiskAssessment
-from domain.enums import DatasetId, FeatureGroup
+from domain.enums import DatasetId
+from xai.feature_translator import summarize_attribution_shares
 
 
 def build_deterministic_explainability_payload(assessment: CanonicalRiskAssessment) -> dict[str, Any]:
@@ -72,17 +73,6 @@ def build_deterministic_explainability_payload(assessment: CanonicalRiskAssessme
         ),
     ]
 
-    total_abs = 0.0
-    anon_abs = 0.0
-    topo_abs = 0.0
-    for attr in assessment.top_attributions:
-        aval = abs(float(attr.shap_value))
-        total_abs += aval
-        if attr.feature_group in {FeatureGroup.ANONYMIZED_LOCAL, FeatureGroup.ANONYMIZED_NEIGHBOR_AGG}:
-            anon_abs += aval
-        elif attr.feature_group == FeatureGroup.GRAPH_TOPOLOGY:
-            topo_abs += aval
-
     for idx, attr in enumerate(assessment.top_attributions[:5]):
         claims.append(
             make_grounded_claim(
@@ -111,20 +101,27 @@ def build_deterministic_explainability_payload(assessment: CanonicalRiskAssessme
                 )
             )
 
-    anon_share = round(min(1.0, max(0.0, anon_abs / total_abs)), 6) if total_abs > 1e-12 else 0.0
-    topo_share = round(float(assessment.graph_contribution_ratio), 6)
+    # Both shares use the same denominator: sum(|SHAP|) over the reported top-k attributions.
+    shares = summarize_attribution_shares(assessment.top_attributions)
+    anon_share = shares["anonymized_feature_share"]
+    topk_topo_share = shares["topology_feature_share"]
+    # The assessment ratio uses the different all-feature denominator; label it explicitly.
+    all_feature_topo_share = round(float(assessment.graph_contribution_ratio), 6)
     anon_dominant = assessment.dataset_id == DatasetId.ELLIPTIC and anon_share >= 0.5
 
     if assessment.dataset_id == DatasetId.ELLIPTIC:
         notes = (
-            f"Elliptic TreeSHAP share from anonymized proprietary features (feat_2..feat_166) is {anon_share:.4f}, "
-            f"while auditable NetworkX causal topology share is {topo_share:.4f}. "
+            f"Elliptic TreeSHAP share from anonymized proprietary features (feat_2..feat_166) is {anon_share:.4f} "
+            f"and top-k causal topology share is {topk_topo_share:.4f}; both divide by the same top-k "
+            f"sum(|SHAP|). The all-feature graph contribution ratio is {all_feature_topo_share:.4f} "
+            "and is not directly comparable to the top-k shares. "
             "Anonymized feature indices cannot be assigned invented economic semantics."
         )
     else:
         notes = (
             f"PaySim TreeSHAP decomposition mixes pre-transaction tabular domain features with causal "
-            f"prior-step graph topology features (graph contribution ratio {topo_share:.4f})."
+            f"prior-step graph topology features. The top-k causal topology share is {topk_topo_share:.4f} "
+            f"and the all-feature graph contribution ratio is {all_feature_topo_share:.4f}."
         )
 
     report = ExplainabilityReport(
@@ -132,7 +129,9 @@ def build_deterministic_explainability_payload(assessment: CanonicalRiskAssessme
         focal_record_id=rid,
         anonymized_feature_dominant=anon_dominant,
         anonymized_feature_share=anon_share,
-        topology_feature_share=topo_share,
+        topology_feature_share=topk_topo_share,
+        attribution_share_scope="top_k_attributions",
+        all_feature_graph_contribution_ratio=all_feature_topo_share,
         explanation_notes=notes,
         claims=claims,
     )
@@ -170,6 +169,7 @@ def explainability_agent_node(
         "risk_tier": assessment.risk_tier.value,
         "shap_base_value": assessment.shap_base_value,
         "graph_contribution_ratio": assessment.graph_contribution_ratio,
+        "attribution_share_scope": "top_k_attributions",
         "top_attributions_count": len(assessment.top_attributions),
         "revision_feedback": active_feedback,
         "grounded_candidate": det_payload,

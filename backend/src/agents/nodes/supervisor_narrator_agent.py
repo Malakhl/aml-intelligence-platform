@@ -7,8 +7,17 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from agents.evidence_review import (
+    ReferenceCase,
+    build_reference_case,
+    review_findings,
+    review_report,
+    with_review,
+)
+from agents.narrative_writer import write_narrative
 from agents.nodes._common import build_trace_record, run_structured_step
 from agents.providers.base import BaseLLMProvider
+from agents.providers.deterministic import DeterministicLLMProvider
 from agents.state import (
     GroundedClaim,
     InvestigationReport,
@@ -43,6 +52,8 @@ _NARRATOR_OWNED_CODES: frozenset[str] = frozenset(
         "GROUND_TRUTH_LEAKAGE",
         "MISSING_DISCLAIMER",
         "SCHEMA_VALIDATION_ERROR",
+        "MISSING_REQUIRED_EVIDENCE",
+        "UNSUPPORTED_FREE_TEXT",
     }
 )
 
@@ -81,6 +92,11 @@ def _clone_claim_section(claim_dict: dict[str, Any], section: str) -> GroundedCl
 
 
 def compile_closed_world_report(state: InvestigationState) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Compile the report from the findings of the agents."""
+    return compile_report(state)
+
+
+def compile_report(state: InvestigationState) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Compile InvestigationReport strictly from canonical propositions and record 1-to-1 bindings."""
     assessment = state["assessment"]
     pattern_report = state["pattern_report"]
@@ -212,12 +228,38 @@ def compile_closed_world_report(state: InvestigationState) -> tuple[dict[str, An
     return report.model_dump(mode="json"), extra_claims
 
 
+def _replacement_report(
+    reference: ReferenceCase, state: InvestigationState, warnings: list[str]
+) -> tuple[VerificationResult, dict[str, Any]] | None:
+    """Verify the report built by code, to be used when the retry did not fix the LLM's report.
+
+    A wrong report must not become the official one, but the reviewer must see that it happened.
+    """
+    verification = verify_investigation_report(
+        reference.report,
+        state["assessment"],
+        state["pattern_report"],
+        state["typology_rules"],
+        extra_claims=reference.extra_claims,
+    )
+    if not verification.passed:
+        return None
+    note = "[LLM_REPORT_REPLACED] The agent output failed verification after the retry. The report "
+    note += "was rebuilt from verified evidence without an LLM."
+    return verification.model_copy(update={"warnings": [note, *warnings]}), reference.report
+
+
 def supervisor_narrator_agent_node(
     state: InvestigationState,
     *,
     provider: BaseLLMProvider,
+    narrative_enabled: bool = False,
 ) -> dict[str, Any]:
-    """LangGraph Agent 4 node compiling closed-world report and invoking deterministic verifier."""
+    """LangGraph Agent 4 node compiling closed-world report and invoking deterministic verifier.
+
+    With `narrative_enabled`, the canonical report is compiled without the LLM, and the LLM only
+    writes a separate narrative after that report has been verified.
+    """
     t0 = time.perf_counter()
     assessment = state["assessment"]
     pattern_report = state["pattern_report"]
@@ -229,6 +271,9 @@ def supervisor_narrator_agent_node(
     # The narrator consumes the single retry budget itself when it is the responsible stage.
     consumed_retry_count = retry_count + (1 if is_self_retry else 0)
     trace_iteration = consumed_retry_count + 1
+    report_provider = DeterministicLLMProvider() if narrative_enabled else provider
+    extra_claims: list[dict[str, Any]] = []
+    reference = build_reference_case(assessment, pattern_report, typology_rules)
 
     try:
         det_report, extra_claims = compile_closed_world_report(state)
@@ -246,7 +291,7 @@ def supervisor_narrator_agent_node(
             "grounded_candidate": det_report,
         }
         model_out, token_usage = run_structured_step(
-            provider,
+            report_provider,
             system_prompt=sys_prompt,
             user_prompt_context=context_summary,
             response_model=InvestigationReport,
@@ -260,6 +305,10 @@ def supervisor_narrator_agent_node(
             typology_rules,
             extra_claims=extra_claims,
         )
+        issues = review_findings(state, reference)  # type: ignore[arg-type]
+        # A gap that comes from an earlier agent is reported once, for that agent.
+        issues = issues or review_report(report_dict, reference)
+        verification = with_review(verification, issues)
     except ValidationError as exc:
         report_dict = {
             "executive_summary": "",
@@ -273,7 +322,17 @@ def supervisor_narrator_agent_node(
             "benign_alternatives": [],
             "pattern_summary": dict(pattern_report.pattern_counts),
         }
-        token_usage = {"provider": provider.provider_name, "mode": "error_fallback"}
+        requested_provider = getattr(
+            report_provider, "requested_provider_name", report_provider.provider_name
+        )
+        # The empty report above is written here, so no LLM is its source.
+        token_usage = {
+            "provider": "deterministic",
+            "requested_provider": requested_provider,
+            "actual_provider": "deterministic",
+            "deterministic_fallback": requested_provider != "deterministic",
+            "mode": "error_fallback",
+        }
         verification = VerificationResult(
             passed=False,
             warnings=[f"[SCHEMA_VALIDATION_ERROR] Closed-world report compilation failed validation: {exc}"],
@@ -312,6 +371,37 @@ def supervisor_narrator_agent_node(
         "typology_ids": [str(t.get("typology_id")) for t in typ_items if t.get("typology_id")],
         "accepted_final_output": bool(verification.passed),
     }
+    replaced = False
+    if not verification.passed and not will_retry:
+        replacement = _replacement_report(reference, state, list(verification.warnings))
+        if replacement is not None:
+            verification, report_dict = replacement
+            extra_claims, replaced = reference.extra_claims, True
+            if (token_usage or {}).get("mode") == "llm":
+                token_usage = {
+                    **(token_usage or {}),
+                    "provider": "deterministic",
+                    "actual_provider": "deterministic",
+                    "deterministic_fallback": True,
+                    "mode": "deterministic_fallback",
+                    "fallback_reason": "agent output failed verification after the retry",
+                }
+    reflection_entry["replaced_by_verified_report"] = replaced
+
+    narrative: dict[str, Any] | None = None
+    if narrative_enabled and not will_retry:
+        outcome = write_narrative(
+            provider,
+            report_dict,
+            assessment,
+            pattern_report,
+            typology_rules,
+            report_verified=bool(verification.passed),
+            extra_claims=extra_claims,
+        )
+        narrative = outcome.payload
+        # Kept apart, so the trace still says who produced the official report.
+        token_usage = {**(token_usage or {}), "narrative": outcome.token_usage}
 
     latency_ms = (time.perf_counter() - t0) * 1000.0
     trace = build_trace_record(
@@ -336,7 +426,7 @@ def supervisor_narrator_agent_node(
         token_usage=token_usage,
     )
 
-    return {
+    update: dict[str, Any] = {
         "final_report": report_dict,
         "verification_result": verification.model_dump(mode="json"),
         "grounding_passed": verification.passed,
@@ -349,3 +439,8 @@ def supervisor_narrator_agent_node(
         "reflection_trace": [reflection_entry],
         "traces": [trace],
     }
+    if replaced:
+        update.update(reference.findings)
+    if narrative_enabled:
+        update["narrative"] = narrative
+    return update

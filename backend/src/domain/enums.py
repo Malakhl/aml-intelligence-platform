@@ -64,8 +64,17 @@ class LLMProviderKind(StrEnum):
     DETERMINISTIC = "deterministic"
     OLLAMA = "ollama"
     OPENAI = "openai"
+    GEMINI = "gemini"
 
 
 class ExecutionMode(StrEnum):
+    """Source of the official report. A separate LLM narrative does not count.
+
+    Rows saved before DETERMINISTIC and MIXED existed use DETERMINISTIC_FALLBACK for every
+    deterministic run and LLM for every partial one.
+    """
+
+    DETERMINISTIC = "deterministic"
     LLM = "llm"
+    MIXED = "mixed"
     DETERMINISTIC_FALLBACK = "deterministic_fallback"

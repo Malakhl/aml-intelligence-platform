@@ -18,7 +18,7 @@ from domain.enums import AccountPrefix, PaySimTxType
 from graph.pattern_detector import PatternType, detect_graph_patterns
 
 _SHA = hashlib.sha256(b"pattern-detector-unit").hexdigest()
-_SETTINGS = Settings(project_root=Path(__file__).resolve().parents[2])
+_SETTINGS = Settings(_env_file=None, project_root=Path(__file__).resolve().parents[2])
 
 
 def _ps_edge(idx: int, src: str, dst: str, step: int, amount: float, is_focal: bool = False) -> PaySimTransferEdge:

@@ -35,7 +35,6 @@ from core.config import Settings
 from core.exceptions import ProviderConfigError
 from domain.contracts import (
     CanonicalRiskAssessment,
-    EllipticFlowEdge,
     EllipticTxGraphPayload,
     EllipticTxNode,
     PaySimAccountGraphPayload,
@@ -56,7 +55,6 @@ from features.paysim_features import build_paysim_feature_matrices
 from generate_fixtures import generate_elliptic_fixture, generate_paysim_fixture
 from graph.neo4j_schema import extract_bounded_neo4j_subgraph
 from graph.networkx_builder import (
-    build_elliptic_causal_subgraph,
     build_paysim_causal_subgraph,
     compute_subgraph_networkx_metrics,
 )
@@ -452,7 +450,8 @@ def test_dynamic_planner_max_turns_and_fail_fast_halting(tmp_path: Path) -> None
     halted = run_planned_copilot_query(
         question="Check rules then inspect broken record.",
         dataset_id=DatasetId.PAYSIM,
-        record_id=ps_rid,
+        # Tools always run on the requested case, so the missing record is requested here.
+        record_id="nonexistent_record_999",
         max_turns=5,
         settings=settings,
         override_plan=failing_plan,

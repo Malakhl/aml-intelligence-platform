@@ -266,6 +266,7 @@ class CanonicalRiskAssessment(StrictBaseModel):
     entity_focus_label: str = Field(min_length=1)
     graph_ontology: GraphOntology
     temporal_index: int = Field(ge=1)
+    split: str | None = None
     model_run_id: str = Field(min_length=1)
     raw_probability: float = Field(ge=0.0, le=1.0)
     calibrated_probability: float = Field(ge=0.0, le=1.0)

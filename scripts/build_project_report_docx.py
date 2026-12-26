@@ -7,11 +7,9 @@ or from this session's verification (40/40 tests, 119-file SHA-256 snapshot).
 
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
 
 from docx import Document
-from docx.enum.section import WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml import OxmlElement
@@ -366,8 +364,8 @@ def summary(doc: Document) -> None:
         "globale par rapport aux variantes locales ou « papier », mais la dérive temporelle domine tous "
         "les autres effets : après le pas 42, le PR-AUC macro s'effondre de 0,8959 à 0,0457. "
         "Troisièmement, le mode déterministe remplit le contrat de reproductibilité et d'ancrage, tandis "
-        "que l'exécution LLM locale sur CPU ne tient pas le budget de temps : c'est une limite documentée, "
-        "pas un échec caché.",
+        "que l'exécution LLM locale sur CPU ne tient pas le budget de temps. Gemini fonctionne sur le "
+        "dossier PaySim testé en réel, mais sa fiabilité n'est pas encore mesurée.",
     )
     p(
         doc,
@@ -653,10 +651,10 @@ def chapter_architecture(doc: Document) -> None:
         "opératoire (BLIND INFERENCE), l'état du backend et le fournisseur d'agents.",
     )
 
-    h2(doc, "3.4 Mode déterministe et abandon du LLM local lent")
+    h2(doc, "3.4 Fournisseurs LLM : mode déterministe, Gemini et Ollama")
     p(
         doc,
-        "Trois fournisseurs existent : Ollama, OpenAI et le fournisseur déterministe. Le mode "
+        "Quatre fournisseurs existent : Gemini, Ollama, OpenAI et le fournisseur déterministe. Le mode "
         "`deterministic` n'appelle aucun service externe. Il remplit chaque étape par des règles "
         "déterministes (`deterministic_planner`) et produit un rapport de repli "
         "(`deterministic_fallback`) strictement identique d'une exécution à l'autre, à entrée égale.",
@@ -668,6 +666,16 @@ def chapter_architecture(doc: Document) -> None:
         "tri, 568 s pour l'explicabilité et 356 s pour la conformité ; le narrateur n'a pas terminé en "
         "600 s. Le budget configuré de 60 s échoue systématiquement. Le mode déterministe, lui, termine "
         "en quelques dizaines de millisecondes et garantit la reproductibilité.",
+    )
+    p(
+        doc,
+        "Gemini est le fournisseur LLM actuellement configuré. Une exécution réelle des quatre agents "
+        "sur un dossier PaySim a utilisé 4 requêtes en 36 s environ et passé le vérificateur. L'agent "
+        "SAR en mode ReAct a aussi terminé une exécution réelle sur le même dossier, en 4 requêtes et "
+        "11,7 s. En cas d'échec ou de quota dépassé, l'étape revient au fournisseur déterministe, et la "
+        "trace indique qui a répondu. Chaque agent reçoit une proposition déjà calculée par le code : "
+        "le LLM ne peut changer ni le score, ni l'action recommandée, ni les preuves. Dans ces deux "
+        "essais, le rapport final était identique à celui du code.",
     )
     table(
         doc,
@@ -700,7 +708,8 @@ def chapter_architecture(doc: Document) -> None:
         doc,
         "Les suites ciblées ont été exécutées dans l'environnement virtuel du projet, sur des chemins "
         "temporaires ou en mémoire, sans écrire dans les bases de production. Résultat : 40 tests "
-        "réussis, aucun échec.",
+        "réussis, aucun échec. Le 24 décembre 2026, la suite complète a été exécutée hors ligne : "
+        "976 tests backend et 31 tests frontend réussis, aucun échec.",
     )
     table(
         doc,
@@ -1536,8 +1545,13 @@ def chapter_limits(doc: Document) -> None:
         "La validation en mode LLM local a montré des temps de 356 à 568 s par agent et un narrateur non "
         "concluant en 600 s, sur un modèle de 3,1 milliards de paramètres exécuté sur processeur. Le "
         "budget configuré de 60 s échoue systématiquement, et aucun appel OpenAI n'a été exécuté faute de "
-        "clé. La conclusion est nette : le mode déterministe est prêt, le mode LLM local ne l'est pas sur "
-        "ce matériel.",
+        "clé. Le mode LLM local n'est donc pas prêt sur ce matériel.",
+    )
+    p(
+        doc,
+        "Avec Gemini, les essais réels se limitent à deux exécutions sur un seul dossier PaySim. Les "
+        "dossiers Elliptic et la boucle de correction n'ont été testés que hors ligne. Ces essais "
+        "montrent que l'intégration fonctionne ; ils ne mesurent pas sa fiabilité.",
     )
     h2(doc, "8.5 Menaces à la validité")
     table(
@@ -1564,7 +1578,7 @@ def chapter_conclusion(doc: Document) -> None:
         "La plateforme AML Intelligence remplit le contrat qu'elle s'est fixé : elle sépare deux "
         "ontologies de bout en bout, elle produit des scores calibrés et expliqués, elle détecte des "
         "motifs structurels bornés, elle fait rédiger un narratif par quatre agents et elle vérifie ce "
-        "narratif avant diffusion. Les tests ciblés passent (40 sur 40), l'intégrité des données "
+        "narratif avant diffusion. La suite de tests complète passe, l'intégrité des données "
         "protégées est confirmée par empreinte SHA-256, et le mode déterministe garantit la "
         "reproductibilité de la démonstration.",
     )
@@ -1590,7 +1604,7 @@ def chapter_conclusion(doc: Document) -> None:
         [
             "Intégrer un modèle de graphe temporel continu (TGN ou TGAT) pour traiter la granularité fine des arcs.",
             "Ajouter une boucle d'apprentissage actif fondée sur les dispositions d'analystes déjà persistées.",
-            "Rejouer la validation LLM sur GPU ou avec un budget de contexte explicite, puis mesurer la qualité du narratif.",
+            "Mesurer la fiabilité de Gemini sur un échantillon de dossiers PaySim et Elliptic, y compris la boucle de correction.",
             "Étendre la détection de motifs à des sous-graphes plus larges, avec un budget de calcul adaptatif.",
             "Publier un tableau de bord de surveillance de dérive avec alerte automatique en cas de chute du PR-AUC par pas.",
         ],

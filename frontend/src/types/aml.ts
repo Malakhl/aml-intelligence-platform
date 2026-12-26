@@ -321,6 +321,7 @@ export interface CanonicalRiskAssessment {
   entity_focus_label: string;
   graph_ontology: GraphOntology;
   temporal_index: number;
+  split?: DataSplit | null;
   model_run_id: string;
   raw_probability: number;
   calibrated_probability: number;
@@ -455,11 +456,60 @@ export interface InvestigationReport {
   pattern_summary: Record<string, number>;
 }
 
+export type PatternAgentStatus =
+  | "completed"
+  | "max_iterations"
+  | "provider_error"
+  | "invalid_final_answer"
+  | "deterministic_fallback";
+
+export type PatternAgentMode = "react" | "deterministic";
+
+export interface PatternEvidenceReference {
+  pattern_type: string;
+  case_id: string;
+  involved_nodes: string[];
+  relevant_edges: string[];
+  source: string;
+}
+
+export interface PatternAnalysisResult {
+  case_id: string;
+  dataset_id: DatasetId;
+  record_id: string;
+  detected_patterns: PatternDetectionFinding[];
+  evidence_references: PatternEvidenceReference[];
+  graph_observations: Record<string, unknown>;
+  relevant_typology_rules: string[];
+  decision_summary: string;
+  investigation_limitations: string[];
+  execution_trace: Array<Record<string, unknown>>;
+  llm_declared_pattern_types: string[];
+  analyst_interpretation?: string | null;
+  /** Provider that actually executed the analysis ("deterministic" on fallback). */
+  provider: string;
+  /** Provider that was configured and requested (for example "gemini"). */
+  requested_provider: string;
+  model: string;
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  latency_ms: number;
+  iterations: number;
+  final_status: PatternAgentStatus;
+  deterministic_fallback_used: boolean;
+  fallback_reason?: string | null;
+  pattern_report: PatternDetectionReport;
+}
+
 export interface InvestigationSummaryItem {
   investigation_id: string;
   dataset_id: DatasetId;
   record_id: string;
   model_run_id: string;
+  /**
+   * Source of the official report: "deterministic", "llm", "mixed", or "deterministic_fallback".
+   * Older rows use only "llm" and "deterministic_fallback". A narrative never changes it.
+   */
   execution_mode: string;
   status: string;
   grounding_verified: boolean;
@@ -467,6 +517,7 @@ export interface InvestigationSummaryItem {
   recommended_action: string;
   analyst_disposition?: string | null;
   analyst_notes?: string | null;
+  pattern_agent_mode?: PatternAgentMode | null;
   created_at: string;
   updated_at: string;
 }
@@ -484,10 +535,36 @@ export interface InvestigationTraceItem {
   created_at: string;
 }
 
+/** LLM wording stored apart from `final_report`. Rejected drafts are never sent by the API. */
+export interface InvestigationNarrative {
+  /** Provider that wrote the text, or "deterministic" when the canonical text was used instead. */
+  source: string;
+  sentences: SentenceClaimBinding[];
+  omitted_claim_ids: string[];
+  model: string | null;
+  prompt_version: string;
+  attempts: number;
+  rejection_codes: string[][];
+  /** null only when the LLM text was accepted. */
+  fallback_reason: string | null;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  latency_ms: number | null;
+}
+
 export interface InvestigationDetailResponse extends InvestigationSummaryItem {
   final_report: InvestigationReport | Record<string, unknown>;
   reflection_trace?: Array<Record<string, unknown>>;
   traces: InvestigationTraceItem[];
+  pattern_analysis?: PatternAnalysisResult | null;
+  pattern_agent_fallback_reason?: string | null;
+  requested_provider?: string | null;
+  /** Provider(s) that produced the report; comma-separated when a run was mixed. */
+  actual_provider?: string | null;
+  /** null for investigations saved before this field existed. */
+  deterministic_fallback_used?: boolean | null;
+  /** Absent from servers older than this field; null when the feature is off. */
+  narrative?: InvestigationNarrative | null;
 }
 
 export interface PaginatedInvestigationsResponse {
@@ -516,6 +593,8 @@ export interface DispositionRequest {
   disposition: DispositionStatus;
   notes: string;
   actor: string;
+  /** `updated_at` of the copy the analyst looked at. The API answers 409 if it changed since. */
+  expected_updated_at?: string;
 }
 
 export interface SarReportListItem {
@@ -608,6 +687,19 @@ export interface PlanQueryResponse {
   grounded_answer: string;
 }
 
+export interface SarCaseFile {
+  explanation: {
+    source: "stored_investigation" | "recomputed" | "unavailable";
+    source_note: string;
+    paragraphs: Array<{ title: string; text: string }>;
+    evidence: Array<{ claim_id: string; origin: string; source_paths: string[]; value: unknown }>;
+  };
+  export_check: { passed: boolean; stored_as_verified: boolean; issues: string[] };
+  key_tables: Array<{ title: string; columns: string[]; rows: string[][]; total_rows: number }>;
+  information_not_in_dataset: string[];
+  review_checklist: string[];
+}
+
 export interface StructuredSarReport {
   header: {
     report_id: string;
@@ -688,6 +780,7 @@ export interface StructuredSarReport {
     legal_non_proof_caveat: string;
   };
   quality_rubric?: SarQualityRubric | null;
+  case_file?: SarCaseFile | null;
 }
 
 export interface EvaluationLabelAuditDTO {

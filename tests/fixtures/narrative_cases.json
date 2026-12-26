@@ -1,0 +1,425 @@
+{
+ "CRITICAL": {
+  "d5_investigation_id": "inv_paysim_02546dd03be8",
+  "d5_final_report_sha256": "cf7a285be58b5df6c10eaabc1d575b0621242cdbbed34e775c6f05ea37c76415",
+  "assessment": {
+   "dataset_id": "paysim",
+   "record_id": "ps_16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b_6227074_dd77d0ae095ef335",
+   "entity_focus_label": "TRANSFER C1366387168 -> C82363248 @ step 591",
+   "graph_ontology": "account_transfer_network",
+   "temporal_index": 591,
+   "model_run_id": "paysim_paysim_pre_tx_causal_xgboost_45f1662d",
+   "raw_probability": 0.955132,
+   "calibrated_probability": 1.0,
+   "risk_score": 100.0,
+   "risk_tier": "CRITICAL",
+   "label_semantics_disclaimer": "PaySim isFraud marks simulated account-takeover/cash-out fraud scenarios and is NOT a confirmed Anti-Money Laundering (AML) label. Risk scores represent behavioral proxy indicators only.",
+   "shap_base_value": 0.004719,
+   "top_attributions": [
+    {
+     "feature_name": "orig_amount_exceeds_oldbalance",
+     "display_label": "Amount Exceeds Origin Balance",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.0,
+     "shap_value": 1.260248,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "orig_balance_drain_ratio",
+     "display_label": "Origin Pre-Tx Balance Drain Ratio",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.999999,
+     "shap_value": 1.117357,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "amount",
+     "display_label": "Transfer Amount",
+     "feature_group": "tabular_domain",
+     "raw_value": 906270.63,
+     "shap_value": 0.241138,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "tx_type_CASH_OUT",
+     "display_label": "Transaction Type = CASH_OUT",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.0,
+     "shap_value": -0.217428,
+     "direction": "decreases_risk"
+    },
+    {
+     "feature_name": "oldbalanceDest",
+     "display_label": "Destination Pre-Tx Balance",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.0,
+     "shap_value": 0.20617,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "oldbalanceOrg",
+     "display_label": "Origin Pre-Tx Balance",
+     "feature_group": "tabular_domain",
+     "raw_value": 906270.63,
+     "shap_value": 0.113627,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "dest_zero_oldbalance",
+     "display_label": "Destination Pre-Tx Zero Balance",
+     "feature_group": "tabular_domain",
+     "raw_value": 1.0,
+     "shap_value": 0.103308,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "log1p_amount",
+     "display_label": "Log(1 + Amount)",
+     "feature_group": "tabular_domain",
+     "raw_value": 13.717094,
+     "shap_value": 0.068782,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "tx_type_CASH_IN",
+     "display_label": "Transaction Type = CASH_IN",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.0,
+     "shap_value": 0.036433,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "tx_type_PAYMENT",
+     "display_label": "Transaction Type = PAYMENT",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.0,
+     "shap_value": 0.031685,
+     "direction": "increases_risk"
+    }
+   ],
+   "graph_contribution_ratio": 0.02196,
+   "subgraph": {
+    "graph_ontology": "account_transfer_network",
+    "focal_record_id": "ps_16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b_6227074_dd77d0ae095ef335",
+    "hop_depth": 2,
+    "truncated": false,
+    "nodes": [
+     {
+      "node_kind": "account",
+      "account_id": "C1366387168",
+      "account_prefix": "C",
+      "in_degree_window": 0,
+      "out_degree_window": 0,
+      "total_sent_window": 0.0,
+      "total_received_window": 0.0
+     },
+     {
+      "node_kind": "account",
+      "account_id": "C82363248",
+      "account_prefix": "C",
+      "in_degree_window": 0,
+      "out_degree_window": 0,
+      "total_sent_window": 0.0,
+      "total_received_window": 0.0
+     }
+    ],
+    "edges": [
+     {
+      "edge_kind": "money_transfer",
+      "record_id": "ps_16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b_6227074_dd77d0ae095ef335",
+      "source_row_index": 6227074,
+      "file_sha256": "16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b",
+      "source_account": "C1366387168",
+      "target_account": "C82363248",
+      "step": 591,
+      "tx_type": "TRANSFER",
+      "amount": 906270.63,
+      "is_focal_record": true
+     }
+    ]
+   }
+  }
+ },
+ "HIGH": {
+  "d5_investigation_id": "inv_paysim_1d1c7118e408",
+  "d5_final_report_sha256": "2fdfd6a427f68ce80da763357667f2b47ee4d9aeea2a1a95f87669da123a4154",
+  "assessment": {
+   "dataset_id": "paysim",
+   "record_id": "ps_16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b_6320318_508edbd55a25e4e4",
+   "entity_focus_label": "CASH_OUT C795006793 -> C693044497 @ step 687",
+   "graph_ontology": "account_transfer_network",
+   "temporal_index": 687,
+   "model_run_id": "paysim_paysim_pre_tx_causal_xgboost_45f1662d",
+   "raw_probability": 0.950331,
+   "calibrated_probability": 0.838312,
+   "risk_score": 83.83,
+   "risk_tier": "HIGH",
+   "label_semantics_disclaimer": "PaySim isFraud marks simulated account-takeover/cash-out fraud scenarios and is NOT a confirmed Anti-Money Laundering (AML) label. Risk scores represent behavioral proxy indicators only.",
+   "shap_base_value": 0.004719,
+   "top_attributions": [
+    {
+     "feature_name": "orig_balance_drain_ratio",
+     "display_label": "Origin Pre-Tx Balance Drain Ratio",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.996891,
+     "shap_value": 1.491263,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "orig_amount_exceeds_oldbalance",
+     "display_label": "Amount Exceeds Origin Balance",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.0,
+     "shap_value": 1.248768,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "oldbalanceOrg",
+     "display_label": "Origin Pre-Tx Balance",
+     "feature_group": "tabular_domain",
+     "raw_value": 121598.0,
+     "shap_value": 0.099765,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "amount",
+     "display_label": "Transfer Amount",
+     "feature_group": "tabular_domain",
+     "raw_value": 121220.93,
+     "shap_value": -0.057362,
+     "direction": "decreases_risk"
+    },
+    {
+     "feature_name": "tx_type_TRANSFER",
+     "display_label": "Transaction Type = TRANSFER",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.0,
+     "shap_value": 0.049862,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "oldbalanceDest",
+     "display_label": "Destination Pre-Tx Balance",
+     "feature_group": "tabular_domain",
+     "raw_value": 3059.4,
+     "shap_value": 0.04483,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "tx_type_CASH_IN",
+     "display_label": "Transaction Type = CASH_IN",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.0,
+     "shap_value": 0.032947,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "tx_type_PAYMENT",
+     "display_label": "Transaction Type = PAYMENT",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.0,
+     "shap_value": 0.029982,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "dest_in_amount_sum_72h",
+     "display_label": "Destination account inbound amount sum (prior 72h)",
+     "feature_group": "graph_topology",
+     "raw_value": 0.0,
+     "shap_value": 0.025258,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "tx_type_CASH_OUT",
+     "display_label": "Transaction Type = CASH_OUT",
+     "feature_group": "tabular_domain",
+     "raw_value": 1.0,
+     "shap_value": 0.018488,
+     "direction": "increases_risk"
+    }
+   ],
+   "graph_contribution_ratio": 0.018073,
+   "subgraph": {
+    "graph_ontology": "account_transfer_network",
+    "focal_record_id": "ps_16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b_6320318_508edbd55a25e4e4",
+    "hop_depth": 2,
+    "truncated": false,
+    "nodes": [
+     {
+      "node_kind": "account",
+      "account_id": "C693044497",
+      "account_prefix": "C",
+      "in_degree_window": 0,
+      "out_degree_window": 0,
+      "total_sent_window": 0.0,
+      "total_received_window": 0.0
+     },
+     {
+      "node_kind": "account",
+      "account_id": "C795006793",
+      "account_prefix": "C",
+      "in_degree_window": 0,
+      "out_degree_window": 0,
+      "total_sent_window": 0.0,
+      "total_received_window": 0.0
+     }
+    ],
+    "edges": [
+     {
+      "edge_kind": "money_transfer",
+      "record_id": "ps_16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b_6320318_508edbd55a25e4e4",
+      "source_row_index": 6320318,
+      "file_sha256": "16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b",
+      "source_account": "C795006793",
+      "target_account": "C693044497",
+      "step": 687,
+      "tx_type": "CASH_OUT",
+      "amount": 121220.93,
+      "is_focal_record": true
+     }
+    ]
+   }
+  }
+ },
+ "LOW": {
+  "d5_investigation_id": "inv_paysim_0134ee88cd8a",
+  "d5_final_report_sha256": "2960ce086cc8740e9ede3075dc374eedb8789ad2ae2649dce33f2390bc987cb8",
+  "assessment": {
+   "dataset_id": "paysim",
+   "record_id": "ps_16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b_6227072_024bb84d7e618e91",
+   "entity_focus_label": "CASH_OUT C1888378911 -> C1232740248 @ step 591",
+   "graph_ontology": "account_transfer_network",
+   "temporal_index": 591,
+   "model_run_id": "paysim_paysim_pre_tx_causal_xgboost_45f1662d",
+   "raw_probability": 0.044828,
+   "calibrated_probability": 0.0,
+   "risk_score": 0.0,
+   "risk_tier": "LOW",
+   "label_semantics_disclaimer": "PaySim isFraud marks simulated account-takeover/cash-out fraud scenarios and is NOT a confirmed Anti-Money Laundering (AML) label. Risk scores represent behavioral proxy indicators only.",
+   "shap_base_value": 0.004719,
+   "top_attributions": [
+    {
+     "feature_name": "orig_amount_exceeds_oldbalance",
+     "display_label": "Amount Exceeds Origin Balance",
+     "feature_group": "tabular_domain",
+     "raw_value": 1.0,
+     "shap_value": -2.597723,
+     "direction": "decreases_risk"
+    },
+    {
+     "feature_name": "orig_balance_drain_ratio",
+     "display_label": "Origin Pre-Tx Balance Drain Ratio",
+     "feature_group": "tabular_domain",
+     "raw_value": 41.810425,
+     "shap_value": -0.248552,
+     "direction": "decreases_risk"
+    },
+    {
+     "feature_name": "oldbalanceOrg",
+     "display_label": "Origin Pre-Tx Balance",
+     "feature_group": "tabular_domain",
+     "raw_value": 5807.0,
+     "shap_value": -0.094655,
+     "direction": "decreases_risk"
+    },
+    {
+     "feature_name": "amount",
+     "display_label": "Transfer Amount",
+     "feature_group": "tabular_domain",
+     "raw_value": 242834.95,
+     "shap_value": -0.078817,
+     "direction": "decreases_risk"
+    },
+    {
+     "feature_name": "dest_in_amount_sum_6h",
+     "display_label": "Destination account inbound amount sum (prior 6h)",
+     "feature_group": "graph_topology",
+     "raw_value": 0.0,
+     "shap_value": -0.037079,
+     "direction": "decreases_risk"
+    },
+    {
+     "feature_name": "oldbalanceDest",
+     "display_label": "Destination Pre-Tx Balance",
+     "feature_group": "tabular_domain",
+     "raw_value": 978543.26,
+     "shap_value": -0.033185,
+     "direction": "decreases_risk"
+    },
+    {
+     "feature_name": "dest_in_amount_sum_72h",
+     "display_label": "Destination account inbound amount sum (prior 72h)",
+     "feature_group": "graph_topology",
+     "raw_value": 0.0,
+     "shap_value": 0.031599,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "log1p_amount",
+     "display_label": "Log(1 + Amount)",
+     "feature_group": "tabular_domain",
+     "raw_value": 12.400141,
+     "shap_value": -0.024811,
+     "direction": "decreases_risk"
+    },
+    {
+     "feature_name": "tx_type_PAYMENT",
+     "display_label": "Transaction Type = PAYMENT",
+     "feature_group": "tabular_domain",
+     "raw_value": 0.0,
+     "shap_value": 0.019327,
+     "direction": "increases_risk"
+    },
+    {
+     "feature_name": "dest_in_tx_count_6h",
+     "display_label": "Destination account inbound transfers (prior 6h)",
+     "feature_group": "graph_topology",
+     "raw_value": 0.0,
+     "shap_value": -0.019146,
+     "direction": "decreases_risk"
+    }
+   ],
+   "graph_contribution_ratio": 0.03224,
+   "subgraph": {
+    "graph_ontology": "account_transfer_network",
+    "focal_record_id": "ps_16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b_6227072_024bb84d7e618e91",
+    "hop_depth": 2,
+    "truncated": false,
+    "nodes": [
+     {
+      "node_kind": "account",
+      "account_id": "C1232740248",
+      "account_prefix": "C",
+      "in_degree_window": 0,
+      "out_degree_window": 0,
+      "total_sent_window": 0.0,
+      "total_received_window": 0.0
+     },
+     {
+      "node_kind": "account",
+      "account_id": "C1888378911",
+      "account_prefix": "C",
+      "in_degree_window": 0,
+      "out_degree_window": 0,
+      "total_sent_window": 0.0,
+      "total_received_window": 0.0
+     }
+    ],
+    "edges": [
+     {
+      "edge_kind": "money_transfer",
+      "record_id": "ps_16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b_6227072_024bb84d7e618e91",
+      "source_row_index": 6227072,
+      "file_sha256": "16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b",
+      "source_account": "C1888378911",
+      "target_account": "C1232740248",
+      "step": 591,
+      "tx_type": "CASH_OUT",
+      "amount": 242834.95,
+      "is_focal_record": true
+     }
+    ]
+   }
+  }
+ }
+}

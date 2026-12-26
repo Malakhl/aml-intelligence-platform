@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import httpx
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from agents.providers.deterministic import DeterministicLLMProvider
 from agents.providers.factory import create_llm_provider
+from agents.providers.gemini_primary import GeminiPrimaryProvider
+from agents.providers.groq_adapter import GroqLLMProvider
 from agents.providers.ollama_adapter import OllamaLLMProvider
 from agents.providers.openai_adapter import OpenAILLMProvider
 from core.config import Settings
@@ -30,6 +33,8 @@ def test_settings_defaults_have_zero_hardcoded_secrets_or_models(monkeypatch: py
         "OLLAMA_MODEL",
         "OPENAI_API_KEY",
         "OPENAI_MODEL",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
     ):
         monkeypatch.delenv(var, raising=False)
 
@@ -40,6 +45,9 @@ def test_settings_defaults_have_zero_hardcoded_secrets_or_models(monkeypatch: py
     assert settings.ollama_model is None
     assert settings.openai_api_key is None
     assert settings.openai_model is None
+    assert settings.gemini_api_key is None
+    assert settings.gemini_model is None
+    assert settings.gemini_base_url == "https://generativelanguage.googleapis.com/v1beta/openai"
     assert settings.enable_evaluation_label_endpoint is False
 
     with pytest.raises(ConfigurationError):
@@ -144,6 +152,138 @@ def test_openai_provider_requires_key_and_model_and_works_with_mock_transport() 
     out = mocked_provider.complete_structured("sys", "usr", _SampleOutput)
     assert out.risk_summary == "OpenAI ok"
     assert out.score == 88.0
+
+
+def test_groq_is_no_longer_a_selectable_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    with pytest.raises(ValidationError, match="llm_provider"):
+        Settings(_env_file=None)
+
+
+def test_leftover_groq_environment_is_ignored(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "LLM_PROVIDER=gemini\nGROQ_API_KEY=gsk-test-env\nGROQ_MODEL=groq-test-model\n"
+        "LLM_FAILOVER_ENABLED=true\nGEMINI_API_KEY=gemini-test-env\nGEMINI_MODEL=gemini-test-model\n",
+        encoding="utf-8",
+    )
+    for var in ("LLM_PROVIDER", "GEMINI_API_KEY", "GEMINI_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    provider = create_llm_provider(Settings(_env_file=env_file))
+    assert isinstance(provider, GeminiPrimaryProvider)
+
+
+def test_standalone_groq_adapter_requires_key_and_model_and_works_with_mock_transport() -> None:
+    for api_key, model in ((None, "groq-test-model"), ("gsk-test-env", None)):
+        with pytest.raises(ProviderConfigError):
+            GroqLLMProvider(
+                base_url="https://api.groq.com/openai/v1", api_key=api_key, model=model
+            )
+
+    def _mock_handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["Authorization"] == "Bearer gsk-test-env"
+        body = json.loads(request.content.decode("utf-8"))
+        assert body["model"] == "groq-test-model"
+        assert body["response_format"] == {"type": "json_object"}
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": json.dumps({"risk_summary": "Groq ok", "score": 77.0})}}
+                ],
+                "usage": {"prompt_tokens": 21, "completion_tokens": 13},
+            },
+        )
+
+    mocked_provider = GroqLLMProvider(
+        base_url="https://api.groq.com/openai/v1",
+        api_key="gsk-test-env",
+        model="groq-test-model",
+        transport=httpx.MockTransport(_mock_handler),
+    )
+    out = mocked_provider.complete_structured("sys", "usr", _SampleOutput)
+    assert out.risk_summary == "Groq ok"
+    assert out.score == 77.0
+
+    envelope = mocked_provider.complete_structured_with_metadata("sys", "usr", _SampleOutput)
+    assert envelope.provider == "groq"
+    assert envelope.model == "groq-test-model"
+    assert (envelope.prompt_tokens, envelope.completion_tokens) == (21, 13)
+    assert envelope.latency_ms is not None and envelope.latency_ms >= 0.0
+    assert envelope.content["risk_summary"] == "Groq ok"
+
+
+def test_groq_provider_wraps_timeout_malformed_json_and_schema_errors() -> None:
+    def _timeout_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    def _malformed_json_handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "{not valid json"}}]},
+        )
+
+    def _bad_schema_handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps({"wrong_field": 123})}}]},
+        )
+
+    def _bad_envelope_handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"unexpected": True})
+
+    timeout_provider = GroqLLMProvider(
+        base_url="https://api.groq.com/openai/v1",
+        api_key="gsk-secret-never-leak",
+        model="m",
+        transport=httpx.MockTransport(_timeout_handler),
+    )
+    with pytest.raises(ProviderConfigError, match="timed out") as timeout_exc:
+        timeout_provider.complete_structured("sys", "usr", _SampleOutput)
+    assert "gsk-secret-never-leak" not in str(timeout_exc.value)
+
+    malformed_provider = GroqLLMProvider(
+        base_url="https://api.groq.com/openai/v1",
+        api_key="gsk-secret-never-leak",
+        model="m",
+        transport=httpx.MockTransport(_malformed_json_handler),
+    )
+    with pytest.raises(ProviderConfigError, match="invalid JSON"):
+        malformed_provider.complete_structured("sys", "usr", _SampleOutput)
+
+    bad_schema_provider = GroqLLMProvider(
+        base_url="https://api.groq.com/openai/v1",
+        api_key="gsk-secret-never-leak",
+        model="m",
+        transport=httpx.MockTransport(_bad_schema_handler),
+    )
+    with pytest.raises(ProviderConfigError, match="schema validation") as schema_exc:
+        bad_schema_provider.complete_structured("sys", "usr", _SampleOutput)
+    assert "gsk-secret-never-leak" not in str(schema_exc.value)
+
+    bad_envelope_provider = GroqLLMProvider(
+        base_url="https://api.groq.com/openai/v1",
+        api_key="gsk-secret-never-leak",
+        model="m",
+        transport=httpx.MockTransport(_bad_envelope_handler),
+    )
+    with pytest.raises(ProviderConfigError, match="unexpected response envelope"):
+        bad_envelope_provider.complete_structured("sys", "usr", _SampleOutput)
+
+
+def test_groq_provider_http_error_does_not_leak_key() -> None:
+    def _error_handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": "invalid api key"})
+
+    provider = GroqLLMProvider(
+        base_url="https://api.groq.com/openai/v1",
+        api_key="gsk-secret-never-leak",
+        model="m",
+        transport=httpx.MockTransport(_error_handler),
+    )
+    with pytest.raises(ProviderConfigError, match="Groq HTTP request failed") as exc_info:
+        provider.complete_structured("sys", "usr", _SampleOutput)
+    assert "gsk-secret-never-leak" not in str(exc_info.value)
 
 
 def test_ollama_envelope_reports_model_latency_and_token_usage() -> None:

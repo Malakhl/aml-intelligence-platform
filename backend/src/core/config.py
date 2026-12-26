@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import Field, SecretStr, field_validator
@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     data_artifacts_dir: Path = Path("data/artifacts")
     data_reports_dir: Path = Path("data/artifacts/reports")
     sqlite_db_path: Path = Path("data/db/aml_ops.db")
+    # When false, the API refuses to start instead of adding columns to an existing database.
+    db_auto_migrate: bool = False
     config_dir: Path = Path("config")
     paysim_raw_filename: str | None = None
 
@@ -62,6 +64,18 @@ class Settings(BaseSettings):
     neo4j_batch_size: int = Field(default=5000, ge=100, le=50000)
     ingest_paysim_profile: str = "test_plus_alerts"
 
+    # Pattern Detector agent mode (deterministic default; ReAct is opt-in)
+    pattern_agent_mode: Literal["deterministic", "react"] = "deterministic"
+    pattern_agent_max_iterations: int = Field(default=5, ge=1, le=12)
+    pattern_agent_deterministic_fallback: bool = True
+
+    # SAR ReAct agent bounded budgets (opt-in; deterministic workflow remains default)
+    sar_agent_max_total_iterations: int = Field(default=8, ge=1, le=24)
+    sar_agent_max_iterations: int = Field(default=8, ge=1, le=24)
+    sar_agent_max_retrieval_calls: int = Field(default=4, ge=0, le=24)
+    sar_agent_max_validation_attempts: int = Field(default=3, ge=0, le=24)
+    sar_agent_max_revisions: int = Field(default=2, ge=0, le=24)
+
     # LLM Providers (deterministic offline default; zero hardcoded keys or model names)
     llm_provider: LLMProviderKind = LLMProviderKind.DETERMINISTIC
     llm_temperature: float = Field(default=0.0, ge=0.0, le=1.0)
@@ -73,6 +87,21 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_api_key: SecretStr | None = None
     openai_model: str | None = None
+
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str | None = None
+
+    # Local Gemini budget, used only when LLM_PROVIDER=gemini. Provider limits can change;
+    # keep these below the limits shown for your own project.
+    gemini_max_requests_per_minute: int = Field(default=10, ge=1)
+    gemini_max_requests_per_day: int = Field(default=400, ge=1)
+    gemini_max_concurrency: int = Field(default=1, ge=1, le=16)
+    gemini_max_wait_seconds: float = Field(default=60.0, ge=0.0, le=600.0)
+
+    # When true, the LLM writes only a separate, validated narrative (one request in the
+    # Supervisor) and the other agents run without it. The canonical report never changes.
+    llm_narrative_enabled: bool = False
 
     # MLflow configuration (config-only in Phase 01; server provisioned in Phase 04/08)
     mlflow_tracking_uri: str = "sqlite:///data/db/mlflow.db"
@@ -93,6 +122,7 @@ class Settings(BaseSettings):
         "neo4j_user",
         "ollama_model",
         "openai_model",
+        "gemini_model",
         mode="before",
     )
     @classmethod
@@ -109,7 +139,13 @@ class Settings(BaseSettings):
             )
         return cleaned
 
-    @field_validator("neo4j_password", "openai_api_key", "api_auth_key", mode="before")
+    @field_validator(
+        "neo4j_password",
+        "openai_api_key",
+        "gemini_api_key",
+        "api_auth_key",
+        mode="before",
+    )
     @classmethod
     def normalize_optional_secrets(cls, value: Any) -> Any:
         cleaned = _blank_to_none(value)

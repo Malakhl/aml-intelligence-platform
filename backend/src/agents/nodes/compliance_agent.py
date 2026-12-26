@@ -24,6 +24,7 @@ from agents.verifier import (
     evaluate_typology_prerequisites,
     expected_disposition_for_assessment,
 )
+from domain.contracts import CanonicalRiskAssessment
 from domain.enums import DatasetId
 
 

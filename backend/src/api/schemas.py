@@ -174,6 +174,7 @@ class InvestigationSummaryItem(StrictBaseModel):
     recommended_action: str
     analyst_disposition: str | None = None
     analyst_notes: str | None = None
+    pattern_agent_mode: str | None = None
     created_at: str
     updated_at: str
 
@@ -199,6 +200,12 @@ class InvestigationDetailResponse(InvestigationSummaryItem):
     final_report: dict[str, Any]
     reflection_trace: list[dict[str, Any]] = Field(default_factory=list)
     traces: list[InvestigationTraceItem] = Field(default_factory=list)
+    pattern_analysis: dict[str, Any] | None = None
+    pattern_agent_fallback_reason: str | None = None
+    requested_provider: str | None = None
+    actual_provider: str | None = None
+    deterministic_fallback_used: bool | None = None
+    narrative: dict[str, Any] | None = None
 
 
 class PaginatedInvestigationsResponse(StrictBaseModel):
@@ -264,6 +271,7 @@ class DispositionRequest(StrictBaseModel):
     disposition: DispositionStatus
     notes: str = Field(default="", max_length=4000)
     actor: str = Field(default="analyst", min_length=1, max_length=120)
+    expected_updated_at: str | None = Field(default=None, max_length=64)
 
 
 class SarReportListItem(StrictBaseModel):

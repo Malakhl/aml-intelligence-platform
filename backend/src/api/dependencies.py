@@ -20,7 +20,7 @@ from storage.repositories import (
     InvestigationRepository,
     ScoreRepository,
 )
-from storage.sqlite_db import initialize_database
+from storage.sqlite_db import prepare_database
 
 
 def default_feature_track(dataset_id: DatasetId) -> str:
@@ -52,10 +52,15 @@ def verify_optional_api_key(
         raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key header.")
 
 
-def get_sqlite_db_path(settings: Settings = Depends(get_app_settings)) -> Path:
-    """Resolve and ensure operational SQLite database exists."""
+def get_sqlite_db_path(
+    request: Request,
+    settings: Settings = Depends(get_app_settings),
+) -> Path:
+    """Resolve the operational database; prepare it at most once per application instance."""
     db_path = settings.resolve_path(settings.sqlite_db_path)
-    initialize_database(db_path)
+    if getattr(request.app.state, "prepared_db_path", None) != db_path or not db_path.exists():
+        prepare_database(db_path, auto_migrate=settings.db_auto_migrate)
+        request.app.state.prepared_db_path = db_path
     return db_path
 
 

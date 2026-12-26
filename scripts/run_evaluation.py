@@ -910,7 +910,7 @@ def _render_markdown_report(
         "sampling variability only and do not correct for temporal drift, which Section 4 quantifies separately.",
         "",
         _render_ci_table(ci_rows or []),
-        f"",
+        "",
         f"- Confidence interval CSV: `{rel_out}/confidence_intervals.csv`",
         "",
         "## 6. PaySim Simulator Artifact Caveat",
