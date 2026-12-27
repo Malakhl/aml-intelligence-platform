@@ -26,28 +26,28 @@ export function ErrorAlert({
     <div
       role="alert"
       data-testid="rfc7807-error-alert"
-      className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-4 text-sm text-rose-100"
+      className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 font-semibold text-rose-200">
+            <div className="flex flex-wrap items-center gap-2 font-semibold text-rose-700">
               <span>{title}</span>
               {status !== null && (
-                <span className="rounded bg-rose-900/70 px-1.5 py-0.5 font-mono text-xs text-rose-200">
+                <span className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-xs text-rose-700">
                   HTTP {status}
                 </span>
               )}
               {problem?.type && (
-                <span className="font-mono text-xs font-normal text-rose-300/80">
+                <span className="font-mono text-xs font-normal text-rose-700">
                   RFC 7807
                 </span>
               )}
             </div>
-            <p className="text-rose-100/90 leading-relaxed">{detail}</p>
+            <p className="text-rose-700 leading-relaxed">{detail}</p>
             {requestId && (
-              <p className="font-mono text-xs text-rose-300/80">
+              <p className="font-mono text-xs text-rose-700">
                 X-Request-ID: <span data-testid="error-request-id">{requestId}</span>
               </p>
             )}
@@ -57,7 +57,7 @@ export function ErrorAlert({
           <button
             type="button"
             onClick={onRetry}
-            className="shrink-0 rounded-lg border border-rose-400/40 bg-rose-900/50 px-3 py-1 text-xs font-medium text-rose-100 hover:bg-rose-800/60"
+            className="shrink-0 rounded-lg border border-rose-200 bg-rose-100 px-3 py-1 text-xs font-medium text-rose-700 hover:bg-rose-200"
           >
             Retry
           </button>
@@ -69,8 +69,8 @@ export function ErrorAlert({
 
 export function LoadingState({ label = "Loading operational telemetry..." }: { label?: string }): React.ReactElement {
   return (
-    <div className="panel-card flex items-center justify-center gap-3 p-10 text-sm text-slate-400">
-      <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
+    <div className="panel-card flex items-center justify-center gap-3 p-10 text-sm text-slate-500">
+      <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
       <span>{label}</span>
     </div>
   );
@@ -87,9 +87,9 @@ export function EmptyState({
 }): React.ReactElement {
   return (
     <div className="panel-card flex flex-col items-center justify-center gap-2 p-10 text-center">
-      <Inbox className="h-8 w-8 text-slate-500" />
-      <h3 className="text-sm font-semibold text-slate-200">{title}</h3>
-      <p className="max-w-md text-xs text-slate-400">{description}</p>
+      <Inbox className="h-8 w-8 text-slate-400" />
+      <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+      <p className="max-w-md text-xs text-slate-500">{description}</p>
       {action && <div className="mt-2">{action}</div>}
     </div>
   );

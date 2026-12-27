@@ -1,107 +1,155 @@
 import React from "react";
-import { CheckCircle2, Clock, Cpu, Loader2 } from "lucide-react";
-import type { AgentName, InvestigationTraceItem, SseInvestigationEvent } from "../../types/aml";
+import { Check, Clock, Loader2 } from "lucide-react";
+import type {
+  AgentName,
+  InvestigationTraceItem,
+  PatternAnalysisResult,
+  SseInvestigationEvent,
+} from "../../types/aml";
+import { formatDuration } from "../common/Ui";
 
-const AGENT_ORDER: Array<{ name: AgentName; title: string; subtitle: string }> = [
-  { name: "triage_agent", title: "1. Triage & Pattern Agent", subtitle: "Subgraph topology & deterministic patterns" },
-  { name: "explainability_agent", title: "2. Explainability Agent", subtitle: "TreeSHAP attribution & anonymized caveats" },
-  { name: "compliance_agent", title: "3. Compliance Policy Agent", subtitle: "config/typologies.yaml rules & disposition" },
-  { name: "supervisor_narrator_agent", title: "4. Supervisor Narrator", subtitle: "Sentence-bound report + verifier audit" },
+type StepName = AgentName | "pattern_detector";
+
+/** The four roles of the project, plus Compliance. The text says what code does and what the agent does. */
+const STEPS: Array<{ name: StepName; title: string; text: string }> = [
+  {
+    name: "triage_agent",
+    title: "Graph Builder Agent",
+    text: "Code builds the network with Neo4j and NetworkX. The agent summarises it.",
+  },
+  {
+    name: "pattern_detector",
+    title: "Pattern Detector Agent",
+    text: "Fixed rules find patterns such as layering or fan-in. In ReAct mode, the agent chooses the tools.",
+  },
+  {
+    name: "explainability_agent",
+    title: "Risk Evaluator Agent",
+    text: "The XGBoost model gives the score. The agent explains it with SHAP values.",
+  },
+  {
+    name: "compliance_agent",
+    title: "Compliance Agent (additional)",
+    text: "Compares the case with the configured AML rules.",
+  },
+  {
+    name: "supervisor_narrator_agent",
+    title: "SAR Generator Agent",
+    text: "Writes the report. A program then checks each claim against the evidence.",
+  },
 ];
+
+function providerLabel(provider: unknown, model: unknown): string | undefined {
+  if (typeof provider !== "string" || !provider) return undefined;
+  return typeof model === "string" && model && model !== provider ? `${provider} / ${model}` : provider;
+}
 
 export function AgentTimeline({
   traces,
   liveEvents = [],
   isStreaming = false,
   executionMode,
+  patternAnalysis,
 }: {
   traces: InvestigationTraceItem[];
   liveEvents?: SseInvestigationEvent[];
   isStreaming?: boolean;
   executionMode?: string;
+  patternAnalysis?: PatternAnalysisResult | null;
 }): React.ReactElement {
-  const completedByAgent = new Map<string, { latencyMs: number; iteration: number }>();
-  const providerByAgent = new Map<string, string>();
+  const done = new Map<string, { latencyMs: number; note: string }>();
+  const providers = new Map<string, string>();
 
   for (const t of traces) {
-    const provider = t.token_usage?.actual_provider;
-    const model = t.token_usage?.model;
-    if (typeof provider === "string" && provider) {
-      providerByAgent.set(
-        t.agent_name,
-        typeof model === "string" && model && model !== provider ? `${provider} / ${model}` : provider,
-      );
-    }
-    completedByAgent.set(t.agent_name, { latencyMs: t.latency_ms, iteration: t.iteration });
+    const provider = providerLabel(t.token_usage?.actual_provider, t.token_usage?.model);
+    if (provider) providers.set(t.agent_name, provider);
+    done.set(t.agent_name, { latencyMs: t.latency_ms, note: `iter ${t.iteration}` });
   }
-  const startedAgents = new Set<string>();
+  const started = new Set<string>();
   for (const ev of liveEvents) {
     if (ev.event === "agent_started") {
-      startedAgents.add(ev.data.agent_name);
+      started.add(ev.data.agent_name);
     } else if (ev.event === "agent_completed") {
-      completedByAgent.set(ev.data.agent_name, {
-        latencyMs: ev.data.latency_ms,
-        iteration: ev.data.iteration,
-      });
+      done.set(ev.data.agent_name, { latencyMs: ev.data.latency_ms, note: `iter ${ev.data.iteration}` });
     }
+  }
+  if (patternAnalysis) {
+    const turns = patternAnalysis.iterations;
+    done.set("pattern_detector", {
+      latencyMs: patternAnalysis.latency_ms,
+      note: `${turns} ${turns === 1 ? "turn" : "turns"}`,
+    });
+    const provider = providerLabel(patternAnalysis.provider, patternAnalysis.model);
+    if (provider) providers.set("pattern_detector", provider);
   }
 
   return (
     <div className="panel-card" data-testid="agent-timeline">
-      <div className="panel-header">
-        <div className="flex items-center gap-2">
-          <Cpu className="h-4 w-4 text-sky-400" />
-          <h3 className="text-sm font-semibold text-white">4-Agent LangGraph Execution Timeline</h3>
-        </div>
+      <div className="panel-header flex-wrap">
+        <h3 className="font-semibold text-slate-900">Agent Steps</h3>
         {executionMode && (
-          <span className="rounded border border-slate-700 bg-navy-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+          <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs text-slate-700">
             report source: {executionMode}
           </span>
         )}
       </div>
 
-      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {AGENT_ORDER.map((agent) => {
-          const done = completedByAgent.get(agent.name);
-          const running = isStreaming && startedAgents.has(agent.name) && !done;
+      <ol className="p-5">
+        {STEPS.map((step, index) => {
+          const result = done.get(step.name);
+          const running = isStreaming && started.has(step.name) && !result;
+          // Runs without a ReAct trace still used the rule-based detector.
+          const rulesOnly = step.name === "pattern_detector" && !result && traces.length > 0;
+          const complete = Boolean(result) || rulesOnly;
           return (
-            <div
-              key={agent.name}
-              className={`rounded-lg border p-3 text-xs transition-colors ${
-                done
-                  ? "border-emerald-500/40 bg-emerald-950/20"
-                  : running
-                    ? "border-sky-500/50 bg-sky-950/30"
-                    : "border-slate-800 bg-navy-950/60"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="font-semibold text-slate-100">{agent.title}</span>
-                {done ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <li key={step.name} className="relative flex gap-4 pb-6 last:pb-0">
+              {index < STEPS.length - 1 && (
+                <span
+                  aria-hidden
+                  className={`absolute left-4 top-8 h-[calc(100%-2rem)] w-0.5 ${complete ? "bg-emerald-300" : "bg-slate-200"}`}
+                />
+              )}
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                  complete
+                    ? "bg-emerald-600 text-white"
+                    : running
+                      ? "bg-brand-100 text-brand-600"
+                      : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {complete ? (
+                  <Check className="h-4 w-4" aria-hidden />
                 ) : running ? (
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-sky-400" />
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                 ) : (
-                  <Clock className="h-4 w-4 shrink-0 text-slate-500" />
+                  <Clock className="h-4 w-4" aria-hidden />
+                )}
+              </span>
+              <div className="min-w-0 text-sm">
+                <div className="font-semibold text-slate-900">{step.title}</div>
+                <div className="text-emerald-800">
+                  {result ? (
+                    <>
+                      Completed • {formatDuration(result.latencyMs)} ({result.note})
+                    </>
+                  ) : rulesOnly ? (
+                    "Completed by the fixed rules"
+                  ) : (
+                    <span className="text-slate-600">{running ? "Running..." : "Not started"}</span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-slate-600">{step.text}</p>
+                {result && (
+                  <p className="mt-0.5 break-words text-xs text-slate-600">
+                    provider: {providers.get(step.name) ?? "not recorded"}
+                  </p>
                 )}
               </div>
-              <p className="text-[11px] text-slate-400">{agent.subtitle}</p>
-              <div className="mt-2 font-mono text-[11px] text-slate-300">
-                {done
-                  ? `${done.latencyMs.toFixed(1)} ms (iter ${done.iteration})`
-                  : running
-                    ? "Loading recorded step..."
-                    : "Pending"}
-              </div>
-              {done && (
-                <div className="mt-1 break-words font-mono text-[11px] text-slate-400">
-                  provider: {providerByAgent.get(agent.name) ?? "not recorded"}
-                </div>
-              )}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ol>
     </div>
   );
 }

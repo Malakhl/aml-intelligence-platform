@@ -44,37 +44,37 @@ export function ShapWaterfallChart({
     <div className="panel-card" data-testid="shap-waterfall-card">
       <div className="panel-header">
         <div>
-          <h3 className="text-sm font-semibold text-white">Local TreeSHAP Feature Attributions</h3>
-          <p className="text-xs text-slate-400">
-            Base log-odds / margin: <span className="font-mono text-slate-200">{baseValue.toFixed(4)}</span>
-            {" · "}Calibrated prob:{" "}
-            <span className="font-mono text-sky-300">{(calibratedProbability * 100).toFixed(2)}%</span>
+          <h3 className="font-semibold text-slate-900">What Raised or Lowered the Score (SHAP)</h3>
+          <p className="text-xs text-slate-600">
+            Starting value: <span className="font-mono text-slate-800">{baseValue.toFixed(4)}</span>
+            {" · "}Model output:{" "}
+            <span className="font-mono text-blue-700">{calibratedProbability.toFixed(4)}</span>
           </p>
         </div>
-        <div className="flex items-center gap-3 text-[11px]">
-          <span className="inline-flex items-center gap-1 text-rose-300">
-            <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> Increases Risk
+        <div className="flex items-center gap-3 text-xs">
+          <span className="inline-flex items-center gap-1 text-rose-700">
+            <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> Raises the score
           </span>
-          <span className="inline-flex items-center gap-1 text-emerald-300">
-            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Decreases Risk
+          <span className="inline-flex items-center gap-1 text-emerald-700">
+            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Lowers the score
           </span>
         </div>
       </div>
 
       <div className="p-4 space-y-3">
         {(datasetId === "elliptic" || hasAnonymized) && (
-          <div className="rounded-lg border border-indigo-500/30 bg-indigo-950/40 px-3 py-2 text-xs text-indigo-200 flex items-start gap-2">
-            <Info className="h-4 w-4 shrink-0 text-indigo-400 mt-0.5" />
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-700 flex items-start gap-2">
+            <Info className="h-4 w-4 shrink-0 text-indigo-600 mt-0.5" />
             <span>
               Elliptic features <code className="font-mono">feat_2..feat_166</code> are anonymized in
-              the public dataset and are displayed honestly without inventing semantic financial meanings.
+              the public dataset and their real meaning is not known.
             </span>
           </div>
         )}
 
         {chartData.length === 0 ? (
-          <p className="text-xs text-slate-400 py-6 text-center">
-            No local SHAP attributions returned for this record.
+          <p className="text-xs text-slate-600 py-6 text-center">
+            No SHAP values for this transaction.
           </p>
         ) : (
           <div className="h-72 w-full">
@@ -84,29 +84,29 @@ export function ShapWaterfallChart({
                 layout="vertical"
                 margin={{ top: 6, right: 24, left: 10, bottom: 6 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
                 <XAxis
                   type="number"
-                  stroke="#94a3b8"
-                  tick={{ fontSize: 11, fill: "#94a3b8" }}
+                  stroke="#64748b"
+                  tick={{ fontSize: 11, fill: "#64748b" }}
                   tickFormatter={(v) => Number(v).toFixed(2)}
                 />
                 <YAxis
                   type="category"
                   dataKey="shortLabel"
                   width={185}
-                  stroke="#94a3b8"
-                  tick={{ fontSize: 11, fill: "#cbd5e1" }}
+                  stroke="#64748b"
+                  tick={{ fontSize: 11, fill: "#475569" }}
                 />
                 <ReferenceLine x={0} stroke="#64748b" strokeWidth={1.5} />
                 <Tooltip
-                  cursor={{ fill: "rgba(30, 48, 84, 0.35)" }}
+                  cursor={{ fill: "rgba(47, 123, 246, 0.08)" }}
                   contentStyle={{
-                    backgroundColor: "#091224",
-                    borderColor: "#334155",
+                    backgroundColor: "#ffffff",
+                    borderColor: "#e2e8f0",
                     borderRadius: "0.5rem",
                     fontSize: "12px",
-                    color: "#f1f5f9",
+                    color: "#0f172a",
                   }}
                   formatter={(value: number | string) => [Number(value).toFixed(5), "SHAP"]}
                   labelFormatter={(_lbl, payload) => {
@@ -115,7 +115,7 @@ export function ShapWaterfallChart({
                     return `${row.display_label} (raw=${String(row.raw_value ?? "N/A")})`;
                   }}
                 />
-                <Bar dataKey="shap_value" radius={[0, 4, 4, 0]}>
+                <Bar isAnimationActive={false} dataKey="shap_value" radius={[0, 4, 4, 0]}>
                   {chartData.map((entry) => (
                     <Cell
                       key={entry.feature_name}

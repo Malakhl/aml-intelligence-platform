@@ -3,10 +3,10 @@ import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 
 import type { FeatureGroup, ShapFeatureAttribution } from "../../types/aml";
 
 const GROUP_LABELS: Record<FeatureGroup, { label: string; color: string }> = {
-  tabular_domain: { label: "Tabular Domain", color: "#38bdf8" },
-  anonymized_local: { label: "Anonymized Local (feat_2..94)", color: "#818cf8" },
-  anonymized_neighbor_agg: { label: "Anonymized 1-Hop Agg (feat_95..166)", color: "#a855f7" },
-  graph_topology: { label: "Explicit Graph Topology", color: "#f59e0b" },
+  tabular_domain: { label: "Transaction details", color: "#2f7bf6" },
+  anonymized_local: { label: "Hidden features of the transaction", color: "#818cf8" },
+  anonymized_neighbor_agg: { label: "Hidden features of its neighbours", color: "#a855f7" },
+  graph_topology: { label: "Network features", color: "#f59e0b" },
 };
 
 export function FeatureGroupBreakdown({
@@ -43,10 +43,10 @@ export function FeatureGroupBreakdown({
     <div className="panel-card" data-testid="feature-group-breakdown">
       <div className="panel-header">
         <div>
-          <h3 className="text-sm font-semibold text-white">Tabular vs Graph Signal Share</h3>
-          <p className="text-xs text-slate-400">
-            Explicit graph topology contribution across all model features:{" "}
-            <span className="font-mono font-semibold text-amber-300">
+          <h3 className="font-semibold text-slate-900">Transaction Details vs Network</h3>
+          <p className="text-xs text-slate-600">
+            Bars: the main features only. Network share over all features:{" "}
+            <span className="font-mono font-semibold text-amber-700">
               {(graphContributionRatio * 100).toFixed(1)}%
             </span>
           </p>
@@ -60,26 +60,26 @@ export function FeatureGroupBreakdown({
               <XAxis
                 type="number"
                 domain={[0, 100]}
-                tick={{ fontSize: 11, fill: "#94a3b8" }}
+                tick={{ fontSize: 11, fill: "#64748b" }}
                 tickFormatter={(v) => `${v}%`}
               />
               <YAxis
                 type="category"
                 dataKey="label"
                 width={180}
-                tick={{ fontSize: 11, fill: "#cbd5e1" }}
+                tick={{ fontSize: 11, fill: "#475569" }}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#091224",
-                  borderColor: "#334155",
+                  backgroundColor: "#ffffff",
+                  borderColor: "#e2e8f0",
                   borderRadius: "0.5rem",
                   fontSize: "12px",
-                  color: "#f1f5f9",
+                  color: "#0f172a",
                 }}
-                formatter={(v: number | string) => [`${v}%`, "Top-K |SHAP| Share"]}
+                formatter={(v: number | string) => [`${v}%`, "Share"]}
               />
-              <Bar dataKey="sharePct" radius={[0, 4, 4, 0]}>
+              <Bar isAnimationActive={false} dataKey="sharePct" radius={[0, 4, 4, 0]}>
                 {rows.map((row) => (
                   <Cell key={row.group} fill={row.color} />
                 ))}

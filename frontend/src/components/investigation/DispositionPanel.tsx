@@ -13,6 +13,13 @@ const DISPOSITIONS: DispositionStatus[] = [
   "FALSE_POSITIVE",
 ];
 
+const DECISION_NAMES: Record<DispositionStatus, string> = {
+  PENDING: "Waiting",
+  CONFIRMED_SUSPICIOUS: "Suspicious",
+  ESCALATED: "Escalated",
+  FALSE_POSITIVE: "False alarm",
+};
+
 export function DispositionPanel({
   investigationId,
   initialDisposition,
@@ -66,8 +73,8 @@ export function DispositionPanel({
     <div className="panel-card" data-testid="disposition-panel">
       <div className="panel-header">
         <div className="flex items-center gap-2">
-          <ClipboardCheck className="h-4 w-4 text-amber-400" />
-          <h3 className="text-sm font-semibold text-white">Human-in-the-Loop Analyst Disposition</h3>
+          <ClipboardCheck className="h-4 w-4 text-amber-600" />
+          <h3 className="text-sm font-semibold text-slate-900">Analyst Decision</h3>
         </div>
         <DispositionBadge disposition={disposition} />
       </div>
@@ -77,46 +84,46 @@ export function DispositionPanel({
           e.preventDefault();
           mutation.mutate();
         }}
-        className="p-4 space-y-3 text-xs"
+        className="p-5 space-y-4 text-sm"
       >
-        {mutation.error && <ErrorAlert error={mutation.error} titleFallback="Disposition Update Failed" />}
+        {mutation.error && <ErrorAlert error={mutation.error} titleFallback="The decision could not be saved" />}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="space-y-1">
-            <span className="block text-slate-400 font-medium">Analyst Decision</span>
+            <span className="block text-slate-600 font-medium">Decision</span>
             <select
               value={disposition}
               onChange={(e) => setDisposition(e.target.value as DispositionStatus)}
-              className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
             >
               {DISPOSITIONS.map((d) => (
-                <option key={d} value={d} className="bg-navy-900">
-                  {d}
+                <option key={d} value={d} className="bg-white">
+                  {DECISION_NAMES[d]}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="space-y-1">
-            <span className="block text-slate-400 font-medium">Analyst Actor ID</span>
+            <span className="block text-slate-600 font-medium">Analyst name</span>
             <input
               type="text"
               value={actor}
               onChange={(e) => setActor(e.target.value)}
               required
-              className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
             />
           </label>
         </div>
 
         <label className="block space-y-1">
-          <span className="block text-slate-400 font-medium">Investigative Sign-Off Notes (included in SAR Section 11)</span>
+          <span className="block text-slate-600 font-medium">Notes (added to the report)</span>
           <textarea
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Document corroboration evidence, counterparty checks, or false-positive rationale..."
-            className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+            placeholder="Explain the decision: what was checked, and why."
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
           />
         </label>
 
@@ -124,14 +131,14 @@ export function DispositionPanel({
           <button
             type="submit"
             disabled={mutation.isPending}
-            className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-60"
+            className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
           >
-            {mutation.isPending ? "Saving Sign-Off..." : "Submit Analyst Disposition"}
+            {mutation.isPending ? "Saving..." : "Save Decision"}
           </button>
 
           {savedBanner && (
-            <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
-              <Check className="h-3.5 w-3.5" /> Audit log updated
+            <span className="inline-flex items-center gap-1 text-emerald-600 font-medium">
+              <Check className="h-3.5 w-3.5" /> Decision saved
             </span>
           )}
         </div>

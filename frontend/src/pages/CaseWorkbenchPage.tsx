@@ -1,84 +1,112 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, CheckCircle2, Eye, FileText, Play, ShieldAlert } from "lucide-react";
 import {
-  Bot,
-  Eye,
-  FileText,
-  Play,
-  Radar,
-  Search,
-  ShieldAlert,
-  Sparkles,
-} from "lucide-react";
-import {
-  analyzeRecord,
-  fetchAlerts,
   fetchCaseDetail,
   fetchEvaluationLabel,
   runInvestigation,
   streamInvestigationEvents,
 } from "../api/client";
 import { EmptyState, ErrorAlert, LoadingState } from "../components/common/ErrorAlert";
-import { OntologyPill, RiskBadge, shortRecordId } from "../components/common/RiskBadge";
+import { RiskBadge, shortRecordId } from "../components/common/RiskBadge";
+import { ActionPill, datasetName, formatDate, patternName, Tabs } from "../components/common/Ui";
 import { GraphExplorer } from "../components/graph/GraphExplorer";
 import { AgentTimeline } from "../components/investigation/AgentTimeline";
 import { DispositionPanel } from "../components/investigation/DispositionPanel";
 import { EvidenceGroundingBadge } from "../components/investigation/EvidenceGroundingBadge";
 import { NarrativePanel } from "../components/investigation/NarrativePanel";
+import { ReActStepsPanel } from "../components/investigation/ReActStepsPanel";
 import { SarExportButtons } from "../components/reports/SarExportButtons";
 import { FeatureGroupBreakdown } from "../components/xai/FeatureGroupBreakdown";
 import { ShapWaterfallChart } from "../components/xai/ShapWaterfallChart";
 import { useAmlContext } from "../context/AmlContext";
 import type {
+  CaseDetailResponse,
   DatasetId,
-  EvidenceReference,
   InvestigationDetailResponse,
   InvestigationReport,
+  RiskTier,
   SseInvestigationEvent,
 } from "../types/aml";
 
+const TABS = [
+  { id: "summary", label: "Summary" },
+  { id: "network", label: "Network Analysis" },
+  { id: "explain", label: "AI Explainability" },
+  { id: "agents", label: "Agent Trace" },
+  { id: "report", label: "Report" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
+const TIER_COLORS: Record<RiskTier, string> = {
+  LOW: "#2f7bf6",
+  MEDIUM: "#1f9d8f",
+  HIGH: "#f59542",
+  CRITICAL: "#e02f3f",
+};
+
+function ScoreGauge({ score, tier }: { score: number; tier: RiskTier }): React.ReactElement {
+  const length = Math.PI * 40;
+  const share = Math.max(0, Math.min(100, score)) / 100;
+  const arc = "M 10 50 A 40 40 0 0 1 90 50";
+  return (
+    <svg viewBox="0 0 100 56" className="h-24 w-44" aria-hidden>
+      <path d={arc} fill="none" stroke="#e2ecf7" strokeWidth="10" strokeLinecap="round" />
+      <path
+        d={arc}
+        fill="none"
+        stroke={TIER_COLORS[tier]}
+        strokeWidth="10"
+        strokeLinecap="round"
+        strokeDasharray={`${share * length} ${length}`}
+      />
+    </svg>
+  );
+}
+
+function keyFindings(data: CaseDetailResponse, inv: InvestigationDetailResponse | null): string[] {
+  const { subgraph, top_attributions } = data.assessment;
+  const isPaySim = subgraph.graph_ontology === "account_transfer_network";
+  const findings = data.pattern_report.patterns_detected
+    .slice(0, 3)
+    .map((p) => `${patternName(p.pattern_type)} pattern found by the fixed rules`);
+  if (findings.length === 0) findings.push("No known pattern found in the network around it");
+  findings.push(
+    `${subgraph.nodes.length} ${isPaySim ? "accounts" : "transactions"} and ${subgraph.edges.length} ${
+      isPaySim ? "transfers" : "links"
+    } in the network around it`,
+  );
+  const driver = top_attributions.find((a) => a.shap_value > 0);
+  if (driver) findings.push(`Main reason for the score: ${driver.display_label}`);
+  if (inv?.grounding_verified) findings.push("Every claim in the report matches the evidence");
+  return findings;
+}
+
 export function CaseWorkbenchPage(): React.ReactElement {
   const params = useParams<{ dataset?: string; recordId?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { datasetId, setDatasetId, researchOverlayEnabled } = useAmlContext();
 
-  const routeDataset: DatasetId | null =
+  const dataset: DatasetId | null =
     params.dataset === "paysim" || params.dataset === "elliptic" ? params.dataset : null;
-  const routeRecordId = params.recordId ? decodeURIComponent(params.recordId) : null;
+  const recordId = params.recordId ?? "";
+  const tab: TabId = TABS.find((t) => t.id === searchParams.get("tab"))?.id ?? "summary";
+  const requestedInv = searchParams.get("inv");
+  const setTab = (id: TabId): void =>
+    setSearchParams({ ...(id === "summary" ? {} : { tab: id }), ...(requestedInv ? { inv: requestedInv } : {}) }, {
+      replace: true,
+    });
 
   useEffect(() => {
-    if (routeDataset && routeDataset !== datasetId) {
-      setDatasetId(routeDataset);
-    }
-  }, [routeDataset]);
-
-  const effectiveDataset: DatasetId = routeDataset ?? datasetId;
-
-  // On /explorer without an explicit :recordId, discover the top-scoring alert for the active dataset
-  const topAlertPickerQuery = useQuery({
-    queryKey: ["alerts", "workbench-default", effectiveDataset],
-    queryFn: ({ signal }) =>
-      fetchAlerts(
-        {
-          dataset_id: effectiveDataset,
-          page: 1,
-          page_size: 5,
-          sort_by: "risk_score",
-          sort_order: "desc",
-        },
-        signal,
-      ),
-    enabled: !routeRecordId,
-  });
-
-  const activeRecordId = routeRecordId ?? topAlertPickerQuery.data?.items[0]?.record_id ?? null;
+    if (dataset && dataset !== datasetId) setDatasetId(dataset);
+  }, [dataset]);
 
   const [hops, setHops] = useState<number>(2);
-  const [lookupInput, setLookupInput] = useState<string>("");
-  const [highlightedPatternIndex, setHighlightedPatternIndex] = useState<number | null>(null);
-  const [focusedEntityId, setFocusedEntityId] = useState<string | null>(null);
+  const [patternIndex, setPatternIndex] = useState<number | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const [liveEvents, setLiveEvents] = useState<SseInvestigationEvent[]>([]);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [sseError, setSseError] = useState<unknown>(null);
@@ -86,469 +114,421 @@ export function CaseWorkbenchPage(): React.ReactElement {
   const sseAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    sseAbortRef.current?.abort();
-    sseAbortRef.current = null;
-    setHighlightedPatternIndex(null);
-    setFocusedEntityId(null);
+    setPatternIndex(null);
+    setFocusedId(null);
     setLiveEvents([]);
     setIsStreaming(false);
     setFreshInvestigation(null);
     setSseError(null);
-  }, [effectiveDataset, activeRecordId]);
-
-  useEffect(() => {
     return () => {
       sseAbortRef.current?.abort();
       sseAbortRef.current = null;
     };
-  }, []);
+  }, [dataset, recordId]);
 
   const caseQuery = useQuery({
-    queryKey: ["case", effectiveDataset, activeRecordId, hops],
-    queryFn: ({ signal }) =>
-      fetchCaseDetail(effectiveDataset, activeRecordId!, { hops, max_nodes: 120, top_k: 10 }, signal),
-    enabled: Boolean(activeRecordId),
+    queryKey: ["case", dataset, recordId, hops],
+    queryFn: ({ signal }) => fetchCaseDetail(dataset!, recordId, { hops, max_nodes: 120, top_k: 10 }, signal),
+    enabled: Boolean(dataset && recordId),
   });
 
-  // Quick real-time rescore test via POST /api/v1/analyze when user submits explicit record ID
-  const analyzeMutation = useMutation({
-    mutationFn: (recordId: string) =>
-      analyzeRecord({
-        dataset_id: effectiveDataset,
-        record_id: recordId,
-        hops,
-      }),
-    onSuccess: (assessment) => {
-      navigate(`/cases/${assessment.dataset_id}/${encodeURIComponent(assessment.record_id)}`);
-    },
-  });
-
-  // Research Audit Overlay (blind by default; ONLY queried when user explicitly flips toggle ON)
+  // The dataset label is only requested when the user turns the research overlay on.
   const evalLabelQuery = useQuery({
-    queryKey: ["evaluation-label", effectiveDataset, activeRecordId],
-    queryFn: ({ signal }) => fetchEvaluationLabel(effectiveDataset, activeRecordId!, signal),
-    enabled: researchOverlayEnabled && Boolean(activeRecordId),
+    queryKey: ["evaluation-label", dataset, recordId],
+    queryFn: ({ signal }) => fetchEvaluationLabel(dataset!, recordId, signal),
+    enabled: researchOverlayEnabled && Boolean(dataset && recordId),
     retry: false,
   });
 
-  // Run the 4-agent investigation, then replay its recorded steps over SSE
-  const runInvMutation = useMutation({
+  // Run the agents, then replay their recorded steps over SSE.
+  const runMutation = useMutation({
     mutationFn: async (mode: "auto" | "deterministic") => {
       sseAbortRef.current?.abort();
       const controller = new AbortController();
       sseAbortRef.current = controller;
-
       setLiveEvents([]);
       setSseError(null);
-      const detail = await runInvestigation(effectiveDataset, activeRecordId!, {
-        mode,
-        hops,
-        max_nodes: 120,
-      });
-      if (controller.signal.aborted) {
-        return detail;
-      }
+      const detail = await runInvestigation(dataset!, recordId, { mode, hops, max_nodes: 120 });
+      if (controller.signal.aborted) return detail;
       setFreshInvestigation(detail);
       setIsStreaming(true);
       try {
         await streamInvestigationEvents(
           detail.investigation_id,
-          (ev) => {
-            setLiveEvents((prev) => [...prev, ev]);
-          },
+          (ev) => setLiveEvents((prev) => [...prev, ev]),
           controller.signal,
         );
       } catch (err) {
-        if (!(err instanceof DOMException && err.name === "AbortError")) {
-          setSseError(err);
-        }
+        if (!(err instanceof DOMException && err.name === "AbortError")) setSseError(err);
       } finally {
-        if (sseAbortRef.current === controller) {
-          sseAbortRef.current = null;
-        }
+        if (sseAbortRef.current === controller) sseAbortRef.current = null;
         setIsStreaming(false);
       }
       return detail;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["case", effectiveDataset, activeRecordId] });
-      void queryClient.invalidateQueries({ queryKey: ["investigations"] });
-      void queryClient.invalidateQueries({ queryKey: ["investigation-trace-detail"] });
-      void queryClient.invalidateQueries({ queryKey: ["reports"] });
-      void queryClient.invalidateQueries({ queryKey: ["sar-report"] });
+      for (const key of ["case", "investigations", "investigation-trace-detail", "reports", "sar-report"]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
     },
   });
 
   const caseData = caseQuery.data;
   const activeInv = freshInvestigation ?? caseData?.latest_investigation ?? null;
-  const parsedReport = (activeInv?.final_report ?? null) as InvestigationReport | null;
+  const report = (activeInv?.final_report ?? null) as InvestigationReport | null;
+  const claims = useMemo(
+    () =>
+      report
+        ? [
+            ...(report.summary_claims ?? []),
+            ...(report.typology_claims ?? []),
+            ...(report.next_step_claims ?? []),
+          ]
+        : [],
+    [report],
+  );
 
-  const allClaims = useMemo(() => {
-    if (!parsedReport) return [];
-    return [
-      ...(parsedReport.summary_claims ?? []),
-      ...(parsedReport.typology_claims ?? []),
-      ...(parsedReport.next_step_claims ?? []),
-    ];
-  }, [parsedReport]);
-
-  const handleSelectEvidence = (ref: EvidenceReference): void => {
-    setFocusedEntityId(ref.record_id);
-  };
-
-  if (!activeRecordId && topAlertPickerQuery.isLoading) {
-    return <LoadingState label={`Selecting highest-risk ${effectiveDataset} case...`} />;
-  }
-
-  if (!activeRecordId) {
+  if (!dataset || !recordId) {
     return (
       <EmptyState
-        title={`No scored alerts found for ${effectiveDataset}`}
-        description="Run ingestion, training, and batch scoring first or switch dataset context."
+        title="This address does not name a transaction"
+        description="Open a transaction from Alerts or Investigations."
       />
     );
   }
 
-  return (
-    <div className="space-y-6">
-      {/* Record Jump Bar (`POST /api/v1/analyze`) */}
-      <div className="panel-card p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-slate-300">Direct Case Lookup:</span>
-          {routeDataset && routeDataset !== datasetId && (
-            <button
-              type="button"
-              onClick={() => navigate("/explorer")}
-              className="rounded border border-amber-500/40 bg-amber-950/50 px-2.5 py-1 text-amber-200 hover:bg-amber-900/50"
-            >
-              Jump to top {datasetId} alert
-            </button>
-          )}
-        </div>
+  const busy = runMutation.isPending || isStreaming;
+  const runButtons = (
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" disabled={busy} onClick={() => runMutation.mutate("auto")} className="btn-primary">
+        <Play className="h-4 w-4" />
+        {runMutation.isPending ? "Running, up to 1 minute..." : activeInv ? "Run Again" : "Run Investigation"}
+      </button>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => runMutation.mutate("deterministic")}
+        className="btn-light px-4 py-2.5 text-sm"
+      >
+        Run Without AI Model
+      </button>
+    </div>
+  );
+  const noInvestigation = (
+    <div className="panel-card flex flex-col items-center gap-4 p-8 text-center">
+      <div>
+        <h2 className="font-semibold text-slate-900">No investigation yet</h2>
+        <p className="mt-1 text-sm text-slate-600">Start one to get the agent steps and the report.</p>
+      </div>
+      {runButtons}
+    </div>
+  );
 
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (lookupInput.trim()) {
-              analyzeMutation.mutate(lookupInput.trim());
-            }
-          }}
-        >
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
-            <input
-              type="text"
-              value={lookupInput}
-              onChange={(e) => setLookupInput(e.target.value)}
-              placeholder={`Enter ${effectiveDataset} record_id...`}
-              className="w-64 rounded-lg border border-slate-700 bg-navy-950 py-1.5 pl-8 pr-3 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={analyzeMutation.isPending}
-            className="rounded-lg bg-slate-800 border border-slate-600 px-3 py-1.5 font-medium text-slate-100 hover:bg-slate-700 disabled:opacity-50"
-          >
-            {analyzeMutation.isPending ? "Analyzing..." : "Analyze & Open"}
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-4">
+          <button type="button" onClick={() => navigate(-1)} className="btn-light mt-0.5 py-2">
+            <ArrowLeft className="h-4 w-4" /> Back
           </button>
-        </form>
+          <div className="min-w-0">
+            <h1 className="break-words text-2xl font-bold tracking-tight text-slate-900">
+              {activeInv ? `Investigation ${activeInv.investigation_id.slice(-12)}` : "Transaction"}
+            </h1>
+            <p className="text-sm text-slate-600" title={recordId}>
+              {datasetName(dataset)} • Transaction {shortRecordId(recordId, 10, 8)}
+              {activeInv && ` • ${formatDate(activeInv.created_at, true)}`}
+            </p>
+          </div>
+        </div>
+        {caseData && <RiskBadge tier={caseData.assessment.risk_tier} />}
       </div>
 
-      {Boolean(analyzeMutation.error) && (
-        <ErrorAlert error={analyzeMutation.error} titleFallback="Analyze Endpoint Error" />
+      {researchOverlayEnabled && (
+        <div
+          data-testid="research-audit-overlay-panel"
+          className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            <Eye className="h-4 w-4" /> Dataset label (research only)
+          </div>
+          {evalLabelQuery.isLoading ? (
+            <p>Loading the label...</p>
+          ) : evalLabelQuery.error ? (
+            <ErrorAlert error={evalLabelQuery.error} titleFallback="The label is not available" />
+          ) : evalLabelQuery.data ? (
+            <p>
+              Label: <strong>{evalLabelQuery.data.proxy_ground_truth}</strong> • Split: {evalLabelQuery.data.split} •
+              Source: {evalLabelQuery.data.label_source}
+            </p>
+          ) : null}
+        </div>
       )}
 
+      <Tabs tabs={[...TABS]} active={tab} onChange={setTab} label="Investigation sections" />
+
+      {requestedInv && activeInv && activeInv.investigation_id !== requestedInv && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          This page shows the latest investigation of this transaction. The older one is in{" "}
+          <Link className="font-medium underline" to={`/reports?id=${encodeURIComponent(requestedInv)}`}>
+            SAR Reports
+          </Link>
+          .
+        </p>
+      )}
+
+      {Boolean(runMutation.error) && (
+        <ErrorAlert error={runMutation.error} titleFallback="The investigation could not finish" />
+      )}
+      {Boolean(sseError) && <ErrorAlert error={sseError} titleFallback="The live steps could not be shown" />}
+
       {caseQuery.isLoading ? (
-        <LoadingState label="Extracting k-hop causal subgraph, TreeSHAP explanation, and graph patterns..." />
+        <LoadingState label="Loading the transaction, its network and its explanation. This can take a few seconds." />
       ) : caseQuery.error ? (
         <ErrorAlert
           error={caseQuery.error}
-          titleFallback="Failed to Load Forensic Case"
+          titleFallback="The transaction could not be loaded"
           onRetry={() => void caseQuery.refetch()}
         />
       ) : !caseData ? null : (
         <>
-          {/* Case Identity & Calibrated Score Header */}
-          <div className="panel-card p-5 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-lg font-bold text-white">
-                    {caseData.assessment.entity_focus_label}
-                  </h1>
-                  <RiskBadge
-                    tier={caseData.assessment.risk_tier}
-                    score={caseData.assessment.risk_score}
-                  />
-                  <OntologyPill ontology={caseData.assessment.graph_ontology} />
-                </div>
-                <div className="font-mono text-xs text-slate-400 break-all">
-                  record_id: <span className="text-slate-200">{caseData.record_id}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-4 rounded-lg border border-slate-800 bg-navy-950/90 px-4 py-2.5 text-xs">
-                <div>
-                  <div className="text-slate-400">Calibrated Prob</div>
-                  <div className="font-mono text-sm font-bold text-sky-300">
-                    {(caseData.assessment.calibrated_probability * 100).toFixed(2)}%
+          {tab === "summary" && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                <section className="panel-card p-5">
+                  <h2 className="font-semibold text-slate-900">Risk Score</h2>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="text-4xl font-bold tabular-nums text-slate-900">
+                        {caseData.assessment.risk_score.toFixed(1)}
+                        <span className="text-lg font-medium text-slate-600"> / 100</span>
+                      </div>
+                      <div className="mt-2">
+                        <RiskBadge tier={caseData.assessment.risk_tier} />
+                      </div>
+                    </div>
+                    <ScoreGauge score={caseData.assessment.risk_score} tier={caseData.assessment.risk_tier} />
                   </div>
-                </div>
-                <div>
-                  <div className="text-slate-400">Raw Prob</div>
-                  <div className="font-mono text-sm font-semibold text-slate-200">
-                    {(caseData.assessment.raw_probability * 100).toFixed(2)}%
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-400">
-                    {effectiveDataset === "paysim" ? "Step (1-743)" : "Time Step (1-49)"}
-                  </div>
-                  <div className="font-mono text-sm font-semibold text-slate-100">
-                    t={caseData.assessment.temporal_index}
-                  </div>
-                </div>
-              </div>
-            </div>
+                  <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">
+                    The model gives this score to rank cases. It is not the chance that laundering took place.
+                  </p>
+                </section>
 
-            <div className="text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3">
-              <span>Model Run: <code className="font-mono text-slate-300">{caseData.assessment.model_run_id}</code></span>
-              <span className="text-amber-200/90">{caseData.assessment.label_semantics_disclaimer}</span>
-            </div>
-
-            {/* Strictly Isolated Research Audit Overlay (ONLY displayed when user explicitly toggles ON) */}
-            {researchOverlayEnabled && (
-              <div
-                data-testid="research-audit-overlay-panel"
-                className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-xs space-y-2"
-              >
-                <div className="flex items-center gap-2 font-semibold text-amber-200">
-                  <Eye className="h-4 w-4 text-amber-400" />
-                  <span>Research Audit Ground-Truth Overlay (/api/v1/evaluation/labels)</span>
-                </div>
-                {evalLabelQuery.isLoading ? (
-                  <p className="text-slate-300">Querying isolated evaluation audit repository...</p>
-                ) : evalLabelQuery.error ? (
-                  <ErrorAlert
-                    error={evalLabelQuery.error}
-                    titleFallback="Evaluation Label Endpoint Gated"
-                  />
-                ) : evalLabelQuery.data ? (
-                  <div className="flex flex-wrap gap-4 font-mono text-amber-100">
-                    <span>proxy_ground_truth: <strong>{evalLabelQuery.data.proxy_ground_truth}</strong></span>
-                    <span>split: {evalLabelQuery.data.split}</span>
-                    <span>source: {evalLabelQuery.data.label_source}</span>
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </div>
-
-          {/* Interactive Ontology-Isolated Cytoscape Graph Explorer */}
-          <GraphExplorer
-            subgraph={caseData.assessment.subgraph}
-            patterns={caseData.pattern_report.patterns_detected}
-            hopDepth={hops}
-            onHopDepthChange={(next) => setHops(next)}
-            highlightedPatternIndex={highlightedPatternIndex}
-            onSelectPatternIndex={setHighlightedPatternIndex}
-            focusedRecordId={focusedEntityId}
-          />
-
-          {/* XAI Panel: Local TreeSHAP Waterfall + Tabular vs Graph Contribution */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-            <div className="xl:col-span-7">
-              <ShapWaterfallChart
-                attributions={caseData.assessment.top_attributions}
-                baseValue={caseData.assessment.shap_base_value}
-                calibratedProbability={caseData.assessment.calibrated_probability}
-                datasetId={effectiveDataset}
-              />
-            </div>
-            <div className="xl:col-span-5 space-y-6">
-              <FeatureGroupBreakdown
-                attributions={caseData.assessment.top_attributions}
-                graphContributionRatio={caseData.assessment.graph_contribution_ratio}
-              />
-
-              {/* Compact Pattern Detection Summary Card */}
-              <div className="panel-card p-4 space-y-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-semibold text-white">
-                    <Radar className="h-4 w-4 text-amber-400" />
-                    <span>Detected Graph Patterns ({caseData.pattern_report.patterns_detected.length})</span>
-                  </div>
-                  <Link to="/patterns" className="text-sky-400 hover:text-sky-300">
-                    Pattern Explorer →
-                  </Link>
-                </div>
-                {caseData.pattern_report.patterns_detected.length === 0 ? (
-                  <p className="text-slate-400">No bounded graph pattern thresholds fired in this neighborhood.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {caseData.pattern_report.patterns_detected.slice(0, 4).map((pat, idx) => (
-                      <button
-                        key={`${pat.pattern_type}-${idx}`}
-                        type="button"
-                        onClick={() =>
-                          setHighlightedPatternIndex((prev) => (prev === idx ? null : idx))
-                        }
-                        className={`w-full text-left rounded-lg border p-2.5 transition-colors ${
-                          highlightedPatternIndex === idx
-                            ? "border-rose-500/60 bg-rose-950/40"
-                            : "border-slate-800 bg-navy-950/70 hover:border-slate-600"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between font-mono">
-                          <span className="font-semibold text-amber-200">{pat.pattern_type}</span>
-                          <span className="text-rose-300">{(pat.rule_strength * 100).toFixed(0)}% strength</span>
-                        </div>
-                        <p className="mt-1 text-slate-300 line-clamp-2">{pat.evidence_details}</p>
-                      </button>
+                <section className="panel-card p-5">
+                  <h2 className="font-semibold text-slate-900">Key Findings</h2>
+                  <ul className="mt-4 space-y-3 text-sm text-slate-800">
+                    {keyFindings(caseData, activeInv).map((text) => (
+                      <li key={text} className="flex items-start gap-2.5">
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden />
+                        {text}
+                      </li>
                     ))}
+                  </ul>
+                </section>
+              </div>
+
+              {activeInv && report ? (
+                <section className="panel-card p-5 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-base font-semibold text-slate-900">Investigation Overview</h2>
+                    <span className="flex items-center gap-2 text-slate-600">
+                      Suggested action <ActionPill action={activeInv.recommended_action} />
+                    </span>
                   </div>
+                  <p className="mt-3 leading-relaxed text-slate-800">{report.executive_summary}</p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setTab("report")} className="btn-light px-4 py-2 text-sm">
+                      Read the report
+                    </button>
+                    {runButtons}
+                  </div>
+                </section>
+              ) : (
+                noInvestigation
+              )}
+
+              <section className="panel-card p-5">
+                <h2 className="font-semibold text-slate-900">Transaction</h2>
+                <dl className="mt-3 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    ["Description", caseData.assessment.entity_focus_label],
+                    [
+                      "Time step",
+                      `${caseData.assessment.temporal_index} of ${dataset === "paysim" ? "743 hours" : "49"}`,
+                    ],
+                    ["Model output after calibration", caseData.assessment.calibrated_probability.toFixed(4)],
+                    ["Model", caseData.assessment.model_run_id],
+                  ].map(([label, value]) => (
+                    <div key={label} className="min-w-0">
+                      <dt className="text-slate-600">{label}</dt>
+                      <dd className="break-words font-medium text-slate-900">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-4 text-xs text-slate-600">{caseData.assessment.label_semantics_disclaimer}</p>
+              </section>
+            </div>
+          )}
+
+          {tab === "network" && (
+            <div className="space-y-5">
+              <GraphExplorer
+                subgraph={caseData.assessment.subgraph}
+                patterns={caseData.pattern_report.patterns_detected}
+                hopDepth={hops}
+                onHopDepthChange={setHops}
+                highlightedPatternIndex={patternIndex}
+                onSelectPatternIndex={setPatternIndex}
+                focusedRecordId={focusedId}
+              />
+              <section className="panel-card p-5">
+                <h2 className="font-semibold text-slate-900">Patterns Found</h2>
+                {caseData.pattern_report.patterns_detected.length === 0 ? (
+                  <p className="mt-2 text-sm text-slate-600">No known pattern in this network.</p>
+                ) : (
+                  <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {caseData.pattern_report.patterns_detected.map((p, index) => (
+                      <li key={`${p.pattern_type}-${index}`}>
+                        <button
+                          type="button"
+                          aria-pressed={patternIndex === index}
+                          onClick={() => setPatternIndex(patternIndex === index ? null : index)}
+                          className={`h-full w-full rounded-lg border p-3 text-left text-sm ${
+                            patternIndex === index
+                              ? "border-violet-400 bg-violet-50"
+                              : "border-slate-200 hover:border-brand-500"
+                          }`}
+                        >
+                          <span className="flex justify-between gap-3 font-medium text-slate-900">
+                            {patternName(p.pattern_type)}
+                            <span className="text-slate-600">rule strength {(p.rule_strength * 100).toFixed(0)}%</span>
+                          </span>
+                          <span className="mt-1 block text-slate-600">{p.evidence_details}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 )}
+              </section>
+            </div>
+          )}
+
+          {tab === "explain" && (
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+              <div className="xl:col-span-7">
+                <ShapWaterfallChart
+                  attributions={caseData.assessment.top_attributions}
+                  baseValue={caseData.assessment.shap_base_value}
+                  calibratedProbability={caseData.assessment.calibrated_probability}
+                  datasetId={dataset}
+                />
+              </div>
+              <div className="xl:col-span-5">
+                <FeatureGroupBreakdown
+                  attributions={caseData.assessment.top_attributions}
+                  graphContributionRatio={caseData.assessment.graph_contribution_ratio}
+                />
               </div>
             </div>
-          </div>
+          )}
 
-          {/* 4-Agent LangGraph Investigation Execution & Verification Console */}
-          <div className="panel-card p-5 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Bot className="h-5 w-5 text-sky-400" />
-                  <h2 className="text-base font-bold text-white">
-                    Multi-Agent LangGraph Investigation &amp; SAR Preparation
-                  </h2>
-                </div>
-                <p className="text-xs text-slate-400">
-                  Closed-world evidence proposition verifier + sentence-claim binding + recorded agent steps
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={runInvMutation.isPending || isStreaming}
-                  onClick={() => runInvMutation.mutate("auto")}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>
-                    {runInvMutation.isPending ? "Running Agents (up to 1 min)..." : "Run Investigation (Auto)"}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={runInvMutation.isPending || isStreaming}
-                  onClick={() => runInvMutation.mutate("deterministic")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-500 disabled:opacity-50"
-                >
-                  <Play className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Run Deterministic Verified Mode</span>
-                </button>
-              </div>
-            </div>
-
-            {Boolean(runInvMutation.error) && (
-              <ErrorAlert error={runInvMutation.error} titleFallback="Investigation Run Error" />
-            )}
-            {Boolean(sseError) && <ErrorAlert error={sseError} titleFallback="SSE Stream Error" />}
-
-            <AgentTimeline
-              traces={activeInv?.traces ?? []}
-              liveEvents={liveEvents}
-              isStreaming={isStreaming}
-              executionMode={activeInv?.execution_mode}
-            />
-
-            {activeInv && parsedReport && (
+          {tab === "agents" &&
+            (!activeInv ? (
+              noInvestigation
+            ) : (
               <div className="space-y-5">
-                {/* Export Bar & Meta */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-navy-950/70 p-3 text-xs">
-                  <div className="flex flex-wrap items-center gap-3 font-mono">
-                    <span className="text-slate-300">
-                      ID: <strong className="text-sky-300">{activeInv.investigation_id}</strong>
-                    </span>
-                    <span className="text-slate-400">
-                      Recommended: <strong className="text-amber-300">{activeInv.recommended_action}</strong>
-                    </span>
+                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+                  <AgentTimeline
+                    traces={activeInv.traces}
+                    liveEvents={liveEvents}
+                    isStreaming={isStreaming}
+                    executionMode={activeInv.execution_mode}
+                    patternAnalysis={activeInv.pattern_analysis}
+                  />
+                  <ReActStepsPanel
+                    analysis={activeInv.pattern_analysis}
+                    fallbackReason={activeInv.pattern_agent_fallback_reason}
+                  />
+                </div>
+                {runButtons}
+              </div>
+            ))}
+
+          {tab === "report" &&
+            (!activeInv || !report ? (
+              noInvestigation
+            ) : (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+                    <ActionPill action={activeInv.recommended_action} />
+                    <span>report source: {activeInv.execution_mode}</span>
                     <Link
-                      to="/reports"
-                      className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 font-sans"
+                      to={`/reports?id=${encodeURIComponent(activeInv.investigation_id)}`}
+                      className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline"
                     >
-                      <FileText className="h-3.5 w-3.5" /> Full SAR Preview
+                      <FileText className="h-4 w-4" /> Full SAR report
                     </Link>
                   </div>
                   <SarExportButtons investigationId={activeInv.investigation_id} compact />
                 </div>
 
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-                  {/* Verified Grounded Claims */}
-                  <div className="xl:col-span-6 space-y-3">
-                    <h3 className="text-sm font-semibold text-white">
-                      Verified Evidence Propositions ({shortRecordId(activeInv.investigation_id, 12, 6)})
-                    </h3>
-                    <EvidenceGroundingBadge
-                      verified={activeInv.grounding_verified}
-                      warnings={activeInv.grounding_warnings}
-                      claims={allClaims}
-                      onSelectEvidence={handleSelectEvidence}
-                    />
-                  </div>
-
-                  {/* Compiled Narrative + Disposition Sign-Off */}
-                  <div className="xl:col-span-6 space-y-4 text-xs">
-                    <div className="panel-card p-4 space-y-3 bg-navy-950/70">
-                      <h3 className="text-sm font-semibold text-white">
-                        Compiled Investigative Narrative (Sentence-Claim Bound)
-                      </h3>
-                      <p className="text-slate-200 leading-relaxed">{parsedReport.executive_summary}</p>
-
-                      {parsedReport.typology_mapping?.length > 0 && (
-                        <div className="space-y-1.5 border-t border-slate-800 pt-2">
-                          <div className="font-semibold text-slate-300">Typology Mapping:</div>
-                          {parsedReport.typology_mapping.map((t) => (
-                            <div key={t.typology_id} className="rounded border border-slate-800 bg-navy-900 p-2">
-                              <span className="font-mono text-amber-300 font-semibold">{t.typology_label}:</span>{" "}
-                              <span className="text-slate-300">{t.rationale}</span>
-                            </div>
+                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+                  <section className="panel-card space-y-4 p-5 text-sm">
+                    <h2 className="text-base font-semibold text-slate-900">Official Report</h2>
+                    <p className="leading-relaxed text-slate-800">{report.executive_summary}</p>
+                    {report.typology_mapping?.length > 0 && (
+                      <div>
+                        <h3 className="font-semibold text-slate-900">AML rules that apply</h3>
+                        <ul className="mt-1 space-y-2">
+                          {report.typology_mapping.map((t) => (
+                            <li key={t.typology_id} className="text-slate-700">
+                              <strong className="font-medium text-slate-900">{t.typology_label}:</strong> {t.rationale}
+                            </li>
                           ))}
-                        </div>
-                      )}
-
-                      {parsedReport.benign_alternatives?.length > 0 && (
-                        <div className="space-y-1 border-t border-slate-800 pt-2">
-                          <div className="font-semibold text-slate-300">Benign Alternative Hypotheses Considered:</div>
-                          <ul className="list-disc pl-4 text-slate-400 space-y-0.5">
-                            {parsedReport.benign_alternatives.map((b, i) => (
-                              <li key={i}>{b}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-
-                      <div className="flex items-start gap-1.5 border-t border-slate-800 pt-2 text-[11px] text-amber-200/90">
-                        <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-400 mt-0.5" />
-                        <span>{parsedReport.limitations_and_uncertainty}</span>
+                        </ul>
                       </div>
-                    </div>
+                    )}
+                    {report.benign_alternatives?.length > 0 && (
+                      <div>
+                        <h3 className="font-semibold text-slate-900">Possible normal explanations</h3>
+                        <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-700">
+                          {report.benign_alternatives.map((b) => (
+                            <li key={b}>{b}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    <p className="flex items-start gap-2 border-t border-slate-100 pt-3 text-slate-600">
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+                      {report.limitations_and_uncertainty}
+                    </p>
+                  </section>
 
-                    <DispositionPanel
-                      investigationId={activeInv.investigation_id}
-                      initialDisposition={activeInv.analyst_disposition}
-                      initialNotes={activeInv.analyst_notes}
-                      updatedAt={activeInv.updated_at}
-                    />
-                  </div>
+                  <DispositionPanel
+                    investigationId={activeInv.investigation_id}
+                    initialDisposition={activeInv.analyst_disposition}
+                    initialNotes={activeInv.analyst_notes}
+                    updatedAt={activeInv.updated_at}
+                  />
                 </div>
+
+                <section className="panel-card p-5">
+                  <h2 className="mb-3 font-semibold text-slate-900">Evidence Behind Each Claim</h2>
+                  <EvidenceGroundingBadge
+                    verified={activeInv.grounding_verified}
+                    warnings={activeInv.grounding_warnings}
+                    claims={claims}
+                    onSelectEvidence={(ref) => {
+                      setFocusedId(ref.record_id);
+                      setTab("network");
+                    }}
+                  />
+                </section>
 
                 <NarrativePanel narrative={activeInv.narrative} />
               </div>
-            )}
-          </div>
+            ))}
         </>
       )}
     </div>

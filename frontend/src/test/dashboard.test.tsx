@@ -20,7 +20,7 @@ import { SarExportButtons } from "../components/reports/SarExportButtons";
 import { ShapWaterfallChart } from "../components/xai/ShapWaterfallChart";
 import { AmlProvider } from "../context/AmlContext";
 import { AlertsPage } from "../pages/AlertsPage";
-import { InvestigationsPage } from "../pages/InvestigationsPage";
+import { AgentExecutionPage } from "../pages/AgentExecutionPage";
 import { ReportsPage } from "../pages/ReportsPage";
 import type {
   EllipticTxGraphPayload,
@@ -596,7 +596,7 @@ describe("AML Intelligence Dashboard Phase 07 Tests", () => {
 
     const user = userEvent.setup();
     renderWithProviders(<AppRoutes />, {
-      initialRoute: "/cases/elliptic/tx_elliptic_9001",
+      initialRoute: "/cases/elliptic/tx_elliptic_9001?tab=network",
       initialDataset: "elliptic",
     });
 
@@ -791,7 +791,7 @@ describe("AML Intelligence Dashboard Phase 07 Tests", () => {
     expect(cancelled).toBe(true);
   });
 
-  it("executes Dynamic Planner Copilot queries and displays bounded traces and reflection loop on InvestigationsPage", async () => {
+  it("executes Dynamic Planner Copilot queries and displays bounded traces and reflection loop on AgentExecutionPage", async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
@@ -986,7 +986,7 @@ describe("AML Intelligence Dashboard Phase 07 Tests", () => {
       return jsonResponse({});
     });
 
-    renderWithProviders(<InvestigationsPage />, { initialDataset: "elliptic" });
+    renderWithProviders(<AgentExecutionPage />, { initialDataset: "elliptic" });
 
     expect(screen.getByTestId("analyst-copilot-panel")).toBeInTheDocument();
     await waitFor(() => {
@@ -1002,8 +1002,7 @@ describe("AML Intelligence Dashboard Phase 07 Tests", () => {
     expect(screen.getByTestId("copilot-results")).toHaveTextContent("Step 1: get_shap_explanation");
     expect(screen.getByTestId("copilot-results")).toHaveTextContent("risk_score=91.5/100 (CRITICAL)");
 
-    // Clicking the persisted investigation row displays its Reflection Loop Trace V1 -> V2
-    await user.click(screen.getByText("inv_el_p09_1"));
+    // The latest investigation is selected by default and shows its check V1 -> V2
     await waitFor(() => {
       expect(screen.getByTestId("reflection-trace-panel")).toBeInTheDocument();
     });

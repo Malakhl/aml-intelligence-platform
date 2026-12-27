@@ -5,6 +5,7 @@ import { ArrowUpDown, ChevronLeft, ChevronRight, ExternalLink, Filter } from "lu
 import { fetchAlerts } from "../api/client";
 import { EmptyState, ErrorAlert, LoadingState } from "../components/common/ErrorAlert";
 import { RiskBadge, shortRecordId } from "../components/common/RiskBadge";
+import { datasetName } from "../components/common/Ui";
 import { useAmlContext } from "../context/AmlContext";
 import type { RiskTier } from "../types/aml";
 
@@ -50,15 +51,14 @@ export function AlertsPage(): React.ReactElement {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-white">Alert Triage &amp; Risk Queue</h1>
-          <p className="text-xs text-slate-400">
-            Zero ground-truth labels exposed · Calibrated risk prioritization for{" "}
-            <strong className="text-slate-200">{datasetId}</strong>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Alerts</h1>
+          <p className="mt-0.5 text-sm text-slate-600">
+            {datasetName(datasetId)} transactions, highest risk first.
           </p>
         </div>
         {data && (
-          <div className="font-mono text-xs text-slate-300">
-            Total matched: <span className="text-sky-300 font-semibold">{data.total.toLocaleString()}</span>
+          <div className="text-sm text-slate-700">
+            Found: <span className="text-blue-700 font-semibold">{data.total.toLocaleString()}</span>
           </div>
         )}
       </div>
@@ -66,31 +66,31 @@ export function AlertsPage(): React.ReactElement {
       {/* Filter Bar */}
       <div className="panel-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
         <label className="space-y-1">
-          <span className="flex items-center gap-1 text-slate-400">
-            <Filter className="h-3 w-3" /> Split
+          <span className="flex items-center gap-1 text-slate-600">
+            <Filter className="h-3 w-3" /> Data period
           </span>
           <select
             aria-label="Filter by split"
             value={split}
             onChange={(e) => setSplit(e.target.value)}
-            className="w-full rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 text-slate-100"
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-900"
           >
-            <option value="">All Splits</option>
-            <option value="test">test (Operational)</option>
-            <option value="val">val</option>
-            <option value="train">train</option>
+            <option value="">All periods</option>
+            <option value="test">Test</option>
+            <option value="val">Validation</option>
+            <option value="train">Training</option>
           </select>
         </label>
 
         <label className="space-y-1">
-          <span className="block text-slate-400">Risk Tier</span>
+          <span className="block text-slate-600">Risk level</span>
           <select
             aria-label="Filter by risk tier"
             value={riskTier}
             onChange={(e) => setRiskTier(e.target.value)}
-            className="w-full rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 text-slate-100"
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-900"
           >
-            <option value="">All Tiers</option>
+            <option value="">All levels</option>
             {(["CRITICAL", "HIGH", "MEDIUM", "LOW"] as RiskTier[]).map((t) => (
               <option key={t} value={t}>
                 {t}
@@ -100,7 +100,7 @@ export function AlertsPage(): React.ReactElement {
         </label>
 
         <label className="space-y-1">
-          <span className="block text-slate-400">Min Score ({minScore})</span>
+          <span className="block text-slate-600">Minimum score ({minScore})</span>
           <input
             type="range"
             aria-label="Minimum risk score"
@@ -109,34 +109,34 @@ export function AlertsPage(): React.ReactElement {
             step={5}
             value={minScore}
             onChange={(e) => setMinScore(Number(e.target.value))}
-            className="w-full accent-sky-400 mt-2"
+            className="w-full accent-blue-600 mt-2"
           />
         </label>
 
         <label className="space-y-1">
-          <span className="flex items-center gap-1 text-slate-400">
-            <ArrowUpDown className="h-3 w-3" /> Sort Field
+          <span className="flex items-center gap-1 text-slate-600">
+            <ArrowUpDown className="h-3 w-3" /> Sort by
           </span>
           <select
             aria-label="Sort field"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="w-full rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 text-slate-100"
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-900"
           >
             <option value="risk_score">Risk Score</option>
-            <option value="temporal_index">Temporal Step</option>
-            <option value="calibrated_probability">Calibrated Prob</option>
+            <option value="temporal_index">Time step</option>
+            <option value="calibrated_probability">Model output</option>
             <option value="graph_contrib_ratio">Graph Contribution</option>
           </select>
         </label>
 
         <label className="space-y-1">
-          <span className="block text-slate-400">Order</span>
+          <span className="block text-slate-600">Order</span>
           <select
             aria-label="Sort order"
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value as "asc" | "desc")}
-            className="w-full rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 text-slate-100"
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-900"
           >
             <option value="desc">Descending</option>
             <option value="asc">Ascending</option>
@@ -144,12 +144,12 @@ export function AlertsPage(): React.ReactElement {
         </label>
 
         <label className="space-y-1">
-          <span className="block text-slate-400">Page Size</span>
+          <span className="block text-slate-600">Rows per page</span>
           <select
             aria-label="Page size"
             value={pageSize}
             onChange={(e) => setPageSize(Number(e.target.value))}
-            className="w-full rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 text-slate-100"
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-900"
           >
             {[10, 25, 50, 100].map((n) => (
               <option key={n} value={n}>
@@ -161,65 +161,65 @@ export function AlertsPage(): React.ReactElement {
       </div>
 
       {alertsQuery.isLoading ? (
-        <LoadingState label="Querying paginated alert triage queue..." />
+        <LoadingState label="Loading alerts..." />
       ) : alertsQuery.error ? (
         <ErrorAlert
           error={alertsQuery.error}
-          titleFallback="Failed to load alert queue"
+          titleFallback="Alerts could not be loaded"
           onRetry={() => void alertsQuery.refetch()}
         />
       ) : !data || data.items.length === 0 ? (
         <EmptyState
-          title="No alerts match current filter criteria"
-          description="Try lowering the minimum risk score or switching split/tier filters."
+          title="No alert matches these filters"
+          description="Lower the minimum score or change a filter."
         />
       ) : (
         <div className="panel-card overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 bg-navy-950/90 text-[11px] uppercase tracking-wider text-slate-400">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600">
                 <tr>
-                  <th className="px-4 py-3">Focal Entity &amp; Record ID</th>
-                  <th className="px-3 py-3">Split / Step</th>
+                  <th className="px-4 py-3">Transaction</th>
+                  <th className="px-3 py-3">Period / step</th>
                   <th className="px-3 py-3">Risk Score</th>
-                  <th className="px-3 py-3">Graph Share</th>
-                  <th className="px-3 py-3">Top SHAP Driver</th>
-                  <th className="px-4 py-3 text-right">Workbench</th>
+                  <th className="px-3 py-3">Network share</th>
+                  <th className="px-3 py-3">Main reason</th>
+                  <th className="px-4 py-3 text-right">Details</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-slate-200">
                 {data.items.map((item) => {
                   const topShap = item.top_attributions[0];
                   return (
-                    <tr key={`${item.record_id}-${item.model_run_id}`} className="hover:bg-navy-800/40 transition-colors">
+                    <tr key={`${item.record_id}-${item.model_run_id}`} className="hover:bg-blue-50/60 transition-colors">
                       <td className="px-4 py-3">
-                        <div className="font-medium text-slate-100">{item.entity_focus_label}</div>
-                        <div className="font-mono text-[11px] text-slate-400" title={item.record_id}>
+                        <div className="font-medium text-slate-900">{item.entity_focus_label}</div>
+                        <div className="text-xs text-slate-600" title={item.record_id}>
                           {shortRecordId(item.record_id, 18, 12)}
                         </div>
                       </td>
-                      <td className="px-3 py-3 font-mono text-slate-300">
+                      <td className="px-3 py-3 text-slate-700">
                         <div>{item.split}</div>
-                        <div className="text-[11px] text-slate-500">t={item.temporal_index}</div>
+                        <div className="text-xs text-slate-600">t={item.temporal_index}</div>
                       </td>
                       <td className="px-3 py-3">
                         <RiskBadge tier={item.risk_tier} score={item.risk_score} />
-                        <div className="mt-1 font-mono text-[10px] text-slate-400">
-                          cal.p={(item.calibrated_probability * 100).toFixed(1)}%
+                        <div className="mt-1 text-xs text-slate-600">
+                          model output {item.calibrated_probability.toFixed(3)}
                         </div>
                       </td>
-                      <td className="px-3 py-3 font-mono text-amber-300">
+                      <td className="px-3 py-3 text-amber-700">
                         {(item.graph_contrib_ratio * 100).toFixed(1)}%
                       </td>
                       <td className="px-3 py-3 max-w-xs">
                         {topShap ? (
                           <div>
-                            <div className="text-slate-200 truncate" title={topShap.display_label}>
+                            <div className="text-slate-800 truncate" title={topShap.display_label}>
                               {topShap.display_label}
                             </div>
                             <div
-                              className={`font-mono text-[11px] ${
-                                topShap.shap_value >= 0 ? "text-rose-300" : "text-emerald-300"
+                              className={`text-xs ${
+                                topShap.shap_value >= 0 ? "text-rose-700" : "text-emerald-700"
                               }`}
                             >
                               SHAP {topShap.shap_value >= 0 ? "+" : ""}
@@ -227,15 +227,15 @@ export function AlertsPage(): React.ReactElement {
                             </div>
                           </div>
                         ) : (
-                          <span className="text-slate-500">N/A</span>
+                          <span className="text-slate-600">N/A</span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <Link
                           to={`/cases/${item.dataset_id}/${encodeURIComponent(item.record_id)}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-950/50 px-3 py-1.5 font-medium text-sky-200 hover:bg-sky-900/60"
+                          className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-medium text-blue-700 hover:bg-blue-100"
                         >
-                          <span>Case</span>
+                          <span>Open</span>
                           <ExternalLink className="h-3 w-3" />
                         </Link>
                       </td>
@@ -246,17 +246,17 @@ export function AlertsPage(): React.ReactElement {
             </table>
           </div>
 
-          <div className="border-t border-slate-800 px-4 py-3 flex items-center justify-between text-xs text-slate-400">
+          <div className="border-t border-slate-200 px-4 py-3 flex items-center justify-between text-xs text-slate-600">
             <span>
-              Page <strong className="text-slate-200">{data.page}</strong> of{" "}
-              <strong className="text-slate-200">{totalPages}</strong> ({data.total} total)
+              Page <strong className="text-slate-800">{data.page}</strong> of{" "}
+              <strong className="text-slate-800">{totalPages}</strong> ({data.total} total)
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1 text-slate-200 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-800 disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" /> Prev
               </button>
@@ -264,7 +264,7 @@ export function AlertsPage(): React.ReactElement {
                 type="button"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1 text-slate-200 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-800 disabled:opacity-40"
               >
                 Next <ChevronRight className="h-3.5 w-3.5" />
               </button>

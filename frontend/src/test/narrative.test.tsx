@@ -113,7 +113,7 @@ async function renderCasePage(narrative?: InvestigationNarrative | null): Promis
   const { container } = render(
     <QueryClientProvider client={client}>
       <AmlProvider initialDataset="paysim">
-        <MemoryRouter initialEntries={[`/cases/paysim/${RECORD}`]}>
+        <MemoryRouter initialEntries={[`/cases/paysim/${RECORD}?tab=report`]}>
           <AppRoutes />
         </MemoryRouter>
       </AmlProvider>
