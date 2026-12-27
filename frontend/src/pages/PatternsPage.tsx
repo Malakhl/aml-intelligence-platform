@@ -5,6 +5,7 @@ import { AlertCircle, ExternalLink, Radar, ShieldAlert } from "lucide-react";
 import { fetchAlerts, fetchPatterns } from "../api/client";
 import { EmptyState, ErrorAlert, LoadingState } from "../components/common/ErrorAlert";
 import { OntologyPill, shortRecordId } from "../components/common/RiskBadge";
+import { patternName } from "../components/common/Ui";
 import { useAmlContext } from "../context/AmlContext";
 import type { PatternType } from "../types/aml";
 
@@ -50,20 +51,20 @@ export function PatternsPage(): React.ReactElement {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-white">
-            Deterministic Graph Pattern Detection
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Pattern Details
           </h1>
-          <p className="text-xs text-slate-400">
-            Bounded k-hop heuristic scanner across 6 structural AML motifs ({datasetId})
+          <p className="mt-0.5 text-sm text-slate-600">
+            Six known patterns, searched with fixed rules around one transaction.
           </p>
         </div>
 
         {selectedRecordId && (
           <Link
             to={`/cases/${datasetId}/${encodeURIComponent(selectedRecordId)}`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-950/50 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-900/60"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
           >
-            <span>Open Full Case Workbench</span>
+            <span>Open Investigation</span>
             <ExternalLink className="h-3.5 w-3.5" />
           </Link>
         )}
@@ -72,18 +73,18 @@ export function PatternsPage(): React.ReactElement {
       {/* Record Selector & Manual Query */}
       <div className="panel-card p-4 grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs items-end">
         <label className="lg:col-span-5 space-y-1">
-          <span className="block text-slate-400 font-medium">Select High-Priority Scored Record</span>
+          <span className="block text-slate-600 font-medium">Choose one of the highest risks</span>
           <select
             value={selectedRecordId}
             onChange={(e) => {
               setSelectedRecordId(e.target.value);
               setManualRecordId(e.target.value);
             }}
-            className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-xs text-slate-100"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
           >
             {(alertsQuery.data?.items ?? []).map((item) => (
               <option key={item.record_id} value={item.record_id}>
-                [{item.risk_tier} {item.risk_score.toFixed(1)}] {item.entity_focus_label} ({shortRecordId(item.record_id)})
+                {item.entity_focus_label} (score {item.risk_score.toFixed(1)})
               </option>
             ))}
           </select>
@@ -99,43 +100,43 @@ export function PatternsPage(): React.ReactElement {
           }}
         >
           <label className="flex-1 space-y-1">
-            <span className="block text-slate-400 font-medium">Or Enter Exact Record ID</span>
+            <span className="block text-slate-600 font-medium">Or enter a transaction ID</span>
             <input
               type="text"
               value={manualRecordId}
               onChange={(e) => setManualRecordId(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 font-mono text-xs text-slate-100"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900"
             />
           </label>
           <button
             type="submit"
-            className="rounded-lg bg-sky-600 px-3.5 py-2 font-semibold text-white hover:bg-sky-500"
+            className="rounded-lg bg-brand-700 px-3.5 py-2 font-semibold text-white hover:bg-brand-800"
           >
-            Scan
+            Search
           </button>
         </form>
 
         <label className="lg:col-span-2 space-y-1">
-          <span className="block text-slate-400 font-medium">Hop Radius ({hops})</span>
+          <span className="block text-slate-600 font-medium">Distance ({hops})</span>
           <input
             type="range"
             min={1}
             max={3}
             value={hops}
             onChange={(e) => setHops(Number(e.target.value))}
-            className="w-full accent-sky-400"
+            className="w-full accent-blue-600"
           />
         </label>
       </div>
 
       {patternsQuery.isLoading ? (
-        <LoadingState label="Running bounded NetworkX structural pattern scan..." />
+        <LoadingState label="Searching for patterns..." />
       ) : patternsQuery.error ? (
-        <ErrorAlert error={patternsQuery.error} titleFallback="Pattern Scan Error" />
+        <ErrorAlert error={patternsQuery.error} titleFallback="The search could not finish" />
       ) : !report ? (
         <EmptyState
-          title="Select a record to scan"
-          description="Choose an alert record from the dropdown or enter a valid PaySim/Elliptic record ID."
+          title="Choose a transaction"
+          description="Use the list, or enter an ID."
         />
       ) : (
         <>
@@ -147,15 +148,15 @@ export function PatternsPage(): React.ReactElement {
                 <div
                   key={pat}
                   className={`panel-card p-3 space-y-1 ${
-                    count > 0 ? "border-amber-500/40 bg-amber-950/20" : ""
+                    count > 0 ? "border-amber-200 bg-amber-50" : ""
                   }`}
                 >
-                  <div className="font-mono text-[11px] text-slate-400 truncate" title={pat}>
-                    {pat}
+                  <div className="truncate text-sm text-slate-700" title={pat}>
+                    {patternName(pat)}
                   </div>
                   <div
                     className={`text-xl font-bold font-mono ${
-                      count > 0 ? "text-amber-300" : "text-slate-500"
+                      count > 0 ? "text-amber-700" : "text-slate-400"
                     }`}
                   >
                     {count}
@@ -169,24 +170,24 @@ export function PatternsPage(): React.ReactElement {
           <div className="panel-card p-4 text-xs flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <OntologyPill ontology={report.graph_ontology} />
-              <span className="font-mono text-slate-300">
-                Evaluated: <strong>{report.node_count_evaluated}</strong> nodes /{" "}
-                <strong>{report.edge_count_evaluated}</strong> edges
+              <span className="font-mono text-slate-700">
+                Checked: <strong>{report.node_count_evaluated}</strong> points,{" "}
+                <strong>{report.edge_count_evaluated}</strong> links
               </span>
               {report.truncated_by_complexity_guard && (
-                <span className="rounded border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-amber-200">
-                  Complexity Guard Truncated
+                <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-700">
+                  Size limit reached
                 </span>
               )}
             </div>
-            <span className="text-slate-400">{report.complexity_notes}</span>
+            <span className="text-slate-600">{report.complexity_notes}</span>
           </div>
 
           {/* Detected Findings Cards */}
           {report.patterns_detected.length === 0 ? (
             <EmptyState
-              title="Zero structural motifs triggered"
-              description="Within the bounded k-hop causal subgraph, none of the 6 configured heuristic thresholds triggered."
+              title="No known pattern found"
+              description="None of the six patterns appears around this transaction."
             />
           ) : (
             <div className="space-y-4">
@@ -194,47 +195,47 @@ export function PatternsPage(): React.ReactElement {
                 <div key={`${finding.pattern_type}-${idx}`} className="panel-card p-4 space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Radar className="h-4 w-4 text-amber-400" />
-                      <span className="font-mono text-sm font-bold text-amber-200">
-                        {finding.pattern_type}
+                      <Radar className="h-4 w-4 text-amber-600" />
+                      <span className="font-mono text-sm font-bold text-amber-700">
+                        {patternName(finding.pattern_type)}
                       </span>
-                      <span className="rounded border border-slate-700 bg-navy-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                      <span className="rounded border border-slate-300 bg-white px-2 py-0.5 font-mono text-xs text-slate-700">
                         window: {finding.temporal_window}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-400">Rule Strength:</span>
-                      <span className="rounded bg-rose-950/70 border border-rose-500/40 px-2 py-0.5 font-mono font-semibold text-rose-200">
+                      <span className="text-slate-600">Rule strength:</span>
+                      <span className="rounded bg-rose-50 border border-rose-200 px-2 py-0.5 font-mono font-semibold text-rose-700">
                         {(finding.rule_strength * 100).toFixed(1)}%
                       </span>
                     </div>
                   </div>
 
-                  <p className="text-slate-200 leading-relaxed">{finding.evidence_details}</p>
+                  <p className="text-slate-800 leading-relaxed">{finding.evidence_details}</p>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div className="rounded-lg border border-slate-800 bg-navy-950/80 p-3 space-y-1">
-                      <div className="text-slate-400 font-semibold">Involved Nodes ({finding.involved_nodes.length})</div>
-                      <div className="font-mono text-[11px] text-cyan-300 break-all">
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+                      <div className="text-slate-600 font-semibold">Accounts or transactions ({finding.involved_nodes.length})</div>
+                      <div className="font-mono text-xs text-cyan-700 break-all">
                         {finding.involved_nodes.slice(0, 12).join(", ")}
                         {finding.involved_nodes.length > 12 ? ` (+${finding.involved_nodes.length - 12} more)` : ""}
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-800 bg-navy-950/80 p-3 space-y-1">
-                      <div className="text-slate-400 font-semibold">Relevant Edges ({finding.relevant_edges.length})</div>
-                      <div className="font-mono text-[11px] text-indigo-300 break-all">
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+                      <div className="text-slate-600 font-semibold">Links ({finding.relevant_edges.length})</div>
+                      <div className="font-mono text-xs text-indigo-700 break-all">
                         {finding.relevant_edges.slice(0, 8).map((eid) => shortRecordId(eid, 12, 8)).join(", ")}
                         {finding.relevant_edges.length > 8 ? ` (+${finding.relevant_edges.length - 8} more)` : ""}
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-800 bg-navy-950/80 p-3 space-y-1">
-                      <div className="text-slate-400 font-semibold">Quantitative Metrics &amp; Amounts</div>
-                      <div className="font-mono text-[11px] text-slate-200 space-y-0.5">
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+                      <div className="text-slate-600 font-semibold">Measures</div>
+                      <div className="font-mono text-xs text-slate-800 space-y-0.5">
                         {Object.entries({ ...finding.amounts, ...finding.metrics }).map(([k, v]) => (
                           <div key={k} className="flex justify-between gap-2">
-                            <span className="text-slate-400">{k}:</span>
+                            <span className="text-slate-600">{k}:</span>
                             <span>{typeof v === "number" ? Number(v.toFixed(4)) : String(v)}</span>
                           </div>
                         ))}
@@ -242,8 +243,8 @@ export function PatternsPage(): React.ReactElement {
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-1.5 text-[11px] text-amber-200/90 border-t border-slate-800/80 pt-2">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-400 mt-0.5" />
+                  <div className="flex items-start gap-1.5 text-xs text-amber-700 border-t border-slate-200 pt-2">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600 mt-0.5" />
                     <span>
                       <strong>Rule:</strong> {finding.detection_rule} · {finding.disclaimer}
                     </span>
@@ -255,12 +256,12 @@ export function PatternsPage(): React.ReactElement {
 
           {/* Mandatory Pattern Limitations Footer */}
           <div className="panel-card p-4 space-y-2 text-xs">
-            <div className="flex items-center gap-2 font-semibold text-amber-200">
-              <ShieldAlert className="h-4 w-4 text-amber-400" />
-              <span>Deterministic Heuristic Guardrails &amp; Limitations</span>
+            <div className="flex items-center gap-2 font-semibold text-amber-700">
+              <ShieldAlert className="h-4 w-4 text-amber-600" />
+              <span>Limits of These Rules</span>
             </div>
-            <p className="text-slate-300">{report.disclaimer}</p>
-            <ul className="list-disc pl-5 text-slate-400 space-y-1">
+            <p className="text-slate-700">{report.disclaimer}</p>
+            <ul className="list-disc pl-5 text-slate-600 space-y-1">
               {report.limitations.map((lim, i) => (
                 <li key={i}>{lim}</li>
               ))}

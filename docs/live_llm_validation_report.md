@@ -1,6 +1,6 @@
 # Live LLM Validation
 
-## Current status (2026-12-24)
+## Current status (2026-12-26)
 
 **Provider in use: Gemini (`gemini-3.5-flash-lite`). Status: ready for a supervised demonstration, with the limits below.**
 
@@ -8,10 +8,13 @@
 |---|---|---|---|---|---|
 | Four-agent workflow (`inv_paysim_0bc38c9b77d0`) | one PaySim record | 4 | about 36 s | about 41,600 | Completed, grounding verified, rubric 6/6, action `ESCALATE_STR_REVIEW` |
 | ReAct SAR agent | the same record | 4 | 11.7 s | about 6,300 | Report validated; not stored |
+| ReAct pattern agent (2026-12-26) | one Elliptic record (`71988716`) | 4 | 16.7 s | about 6,900 | Completed in 4 of 5 allowed turns, no fallback; not stored |
 
-In both runs the final report was identical to the one computed by code, because the LLM works from a `grounded_candidate`.
+In the two PaySim runs, both on 2026-12-24, the final report was identical to the one computed by code, because the LLM works from a `grounded_candidate`.
 
-Not tested live: Elliptic cases with Gemini, the correction loop after a rejected draft, the ReAct pattern agent on the current code, and the optional LLM narrative (off by default). These paths are covered by offline tests only. Two runs on one record do not measure reliability.
+In the Elliptic run, Gemini called `get_case_subgraph`, `detect_aml_patterns`, and `get_typology_rules`, then wrote its answer. The transactions, their order, the time step, and the `LAYERING` pattern in its summary all match the recorded evidence. The prompt suggests this tool order, and the pattern was found by the code detector, not by Gemini.
+
+Not tested live: the four-agent workflow and the ReAct SAR agent on Elliptic, the ReAct pattern agent on PaySim, the correction loop after a rejected draft, and the optional LLM narrative (off by default). These paths are covered by offline tests only. Three runs on two records do not measure reliability.
 
 The section below is the earlier Ollama test. Its `NOT READY` verdict applies to local Ollama on this computer, not to Gemini.
 

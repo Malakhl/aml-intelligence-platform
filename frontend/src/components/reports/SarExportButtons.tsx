@@ -45,17 +45,17 @@ export function SarExportButtons({
               type="button"
               disabled={downloadingFmt !== null}
               onClick={() => void handleDownload(fmt)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-950 font-medium text-slate-200 hover:border-sky-500/60 hover:text-sky-200 disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800 hover:border-blue-200 hover:text-blue-700 disabled:opacity-50 ${
                 compact ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-xs"
               }`}
             >
-              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" /> : <Icon className="h-3.5 w-3.5 text-sky-400" />}
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" /> : <Icon className="h-3.5 w-3.5 text-blue-600" />}
               <span>{compact ? label : `Export ${label}`}</span>
               {!compact && <Download className="h-3 w-3 opacity-70" />}
             </button>
           );
         })}
-        {lastSaved && <span className="font-mono text-[11px] text-emerald-400">Saved {lastSaved}</span>}
+        {lastSaved && <span className="font-mono text-xs text-emerald-700">Saved {lastSaved}</span>}
       </div>
       {Boolean(error) && <ErrorAlert error={error} titleFallback="SAR Export Error" />}
     </div>

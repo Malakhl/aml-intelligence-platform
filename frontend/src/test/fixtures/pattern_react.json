@@ -1,0 +1,254 @@
+{
+ "case_id": "71988716",
+ "dataset_id": "elliptic",
+ "record_id": "71988716",
+ "detected_patterns": [
+  {
+   "case_id": "71988716",
+   "dataset_id": "elliptic",
+   "graph_ontology": "transaction_dependency_graph",
+   "pattern_type": "LAYERING",
+   "involved_nodes": [
+    "70789212",
+    "71486876",
+    "71988716"
+   ],
+   "relevant_edges": [
+    "70789212->71486876",
+    "71486876->71988716"
+   ],
+   "amounts": {},
+   "metrics": {
+    "chain_edge_count": 2,
+    "cross_step_edge_count": 0,
+    "step_span": 0
+   },
+   "temporal_window": "time_steps 42..42 (span=0)",
+   "detection_rule": "utxo_chain_edges >= 2",
+   "evidence_details": "Sequential 2-hop Bitcoin transaction dependency chain (70789212 -> 71486876 -> 71988716; 0 cross-step edges).",
+   "rule_strength": 0.55,
+   "disclaimer": "Deterministic graph patterns represent investigative heuristics and structural anomalies only. Detection of layering, smurfing, cycles, fan-in/fan-out hubs, or rapid transfers does NOT constitute proof of money laundering."
+  }
+ ],
+ "evidence_references": [
+  {
+   "pattern_type": "LAYERING",
+   "case_id": "71988716",
+   "involved_nodes": [
+    "70789212",
+    "71486876",
+    "71988716"
+   ],
+   "relevant_edges": [
+    "70789212->71486876",
+    "71486876->71988716"
+   ],
+   "source": "deterministic_pattern_detector"
+  }
+ ],
+ "graph_observations": {
+  "graph_ontology": "transaction_dependency_graph",
+  "graph_source": "neo4j",
+  "hop_depth": 2,
+  "node_count": 3,
+  "edge_count": 2,
+  "networkx_metrics": {
+   "node_count": 3,
+   "edge_count": 2,
+   "density": 0.33333333,
+   "weakly_connected_components": 1,
+   "pagerank": {
+    "71988716": 0.47441162,
+    "71486876": 0.34117162,
+    "70789212": 0.18441676
+   },
+   "in_degree_centrality": {
+    "71988716": 0.5,
+    "71486876": 0.5,
+    "70789212": 0.0
+   },
+   "out_degree_centrality": {
+    "71988716": 0.0,
+    "71486876": 0.5,
+    "70789212": 0.5
+   },
+   "focal_metrics": {
+    "tx_id": "71988716",
+    "pagerank": 0.47441162,
+    "in_degree_centrality": 0.5,
+    "out_degree_centrality": 0.0
+   }
+  }
+ },
+ "relevant_typology_rules": [
+  "ELLIPTIC_HIGH_CENTRALITY_HUB_FLOW",
+  "ELLIPTIC_UTXO_PEELING_CHAIN"
+ ],
+ "decision_summary": "Selected get_case_subgraph. Observations: get_case_subgraph -> transaction_dependency_graph with 3 nodes and 2 edges | Selected detect_aml_patterns. Observations: detect_aml_patterns -> 1 pattern findings (LAYERING) | Selected get_typology_rules. Observations: get_typology_rules -> 2 typology rules | Final answer produced after 3 tool turn(s).",
+ "investigation_limitations": [
+  "Deterministic graph heuristics are investigative signals only and NOT proof of money laundering.",
+  "Evaluations are strictly bounded to the extracted causal k-hop subgraph (max_nodes_evaluated guard).",
+  "Cycle and layering DFS depth are capped (max_cycle_length / max_chain_hops) to prevent exponential runtime.",
+  "Benign domain behaviors (merchant settlements, exchange batch payouts) can match structural motifs."
+ ],
+ "execution_trace": [
+  {
+   "iteration": 1,
+   "decision_summary": "Selected get_case_subgraph. Observations: get_case_subgraph -> transaction_dependency_graph with 3 nodes and 2 edges",
+   "tool_calls": [
+    {
+     "iteration": 1,
+     "tool_call_id": "call_12885807599831472073",
+     "tool_name": "get_case_subgraph",
+     "arguments": {
+      "record_id": "71988716",
+      "dataset_id": "elliptic",
+      "hops": 2
+     },
+     "status": "ok",
+     "observation_summary": "transaction_dependency_graph with 3 nodes and 2 edges",
+     "error": null,
+     "latency_ms": 1876.819
+    }
+   ],
+   "assistant_content": null,
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "prompt_tokens": 560,
+   "completion_tokens": 40,
+   "latency_ms": 2924.24,
+   "finish_reason": "tool_calls"
+  },
+  {
+   "iteration": 2,
+   "decision_summary": "Selected detect_aml_patterns. Observations: detect_aml_patterns -> 1 pattern findings (LAYERING)",
+   "tool_calls": [
+    {
+     "iteration": 2,
+     "tool_call_id": "call_11623281967293099291",
+     "tool_name": "detect_aml_patterns",
+     "arguments": {
+      "dataset_id": "elliptic",
+      "record_id": "71988716"
+     },
+     "status": "ok",
+     "observation_summary": "1 pattern findings (LAYERING)",
+     "error": null,
+     "latency_ms": 1691.459
+    }
+   ],
+   "assistant_content": null,
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "prompt_tokens": 1436,
+   "completion_tokens": 35,
+   "latency_ms": 1420.639,
+   "finish_reason": "tool_calls"
+  },
+  {
+   "iteration": 3,
+   "decision_summary": "Selected get_typology_rules. Observations: get_typology_rules -> 2 typology rules",
+   "tool_calls": [
+    {
+     "iteration": 3,
+     "tool_call_id": "call_9649106887131813810",
+     "tool_name": "get_typology_rules",
+     "arguments": {
+      "dataset_id": "elliptic"
+     },
+     "status": "ok",
+     "observation_summary": "2 typology rules",
+     "error": null,
+     "latency_ms": 21.597
+    }
+   ],
+   "assistant_content": null,
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "prompt_tokens": 2101,
+   "completion_tokens": 21,
+   "latency_ms": 5683.369,
+   "finish_reason": "tool_calls"
+  },
+  {
+   "iteration": 4,
+   "decision_summary": "Final answer produced after 3 tool turn(s).",
+   "tool_calls": [],
+   "assistant_content": "```json\n{\n  \"detected_patterns\": [\n    \"LAYERING\"\n  ],\n  \"summary\": \"Investigation of Elliptic focal transaction 71988716 within transaction dependency graph ontology revealed a 2-hop sequential UTXO chain (70789212 -> 71486876 -> 71988716) occurring at time step 42, triggering the deterministic LAYERING pattern detector.\",\n  \"limitations\": [\n    \"Deterministic graph heuristics are investigative signals only and NOT proof of money laundering.\",\n    \"Evaluations are strictly bounded to the extracted causal k-hop subgraph.\",\n    \"Benign domain behaviors can match structural motifs.\"\n  ]\n}\n```",
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "prompt_tokens": 2519,
+   "completion_tokens": 163,
+   "latency_ms": 3092.152,
+   "finish_reason": "stop"
+  }
+ ],
+ "llm_declared_pattern_types": [
+  "LAYERING"
+ ],
+ "analyst_interpretation": "Investigation of Elliptic focal transaction 71988716 within transaction dependency graph ontology revealed a 2-hop sequential UTXO chain (70789212 -> 71486876 -> 71988716) occurring at time step 42, triggering the deterministic LAYERING pattern detector.",
+ "provider": "gemini",
+ "requested_provider": "gemini",
+ "model": "gemini-3.5-flash-lite",
+ "requested_model": "gemini-3.5-flash-lite",
+ "actual_provider": "gemini",
+ "prompt_tokens": 6616,
+ "completion_tokens": 259,
+ "latency_ms": 16715.214,
+ "iterations": 4,
+ "final_status": "completed",
+ "deterministic_fallback_used": false,
+ "fallback_reason": null,
+ "pattern_report": {
+  "case_id": "71988716",
+  "dataset_id": "elliptic",
+  "graph_ontology": "transaction_dependency_graph",
+  "node_count_evaluated": 3,
+  "edge_count_evaluated": 2,
+  "patterns_detected": [
+   {
+    "case_id": "71988716",
+    "dataset_id": "elliptic",
+    "graph_ontology": "transaction_dependency_graph",
+    "pattern_type": "LAYERING",
+    "involved_nodes": [
+     "70789212",
+     "71486876",
+     "71988716"
+    ],
+    "relevant_edges": [
+     "70789212->71486876",
+     "71486876->71988716"
+    ],
+    "amounts": {},
+    "metrics": {
+     "chain_edge_count": 2,
+     "cross_step_edge_count": 0,
+     "step_span": 0
+    },
+    "temporal_window": "time_steps 42..42 (span=0)",
+    "detection_rule": "utxo_chain_edges >= 2",
+    "evidence_details": "Sequential 2-hop Bitcoin transaction dependency chain (70789212 -> 71486876 -> 71988716; 0 cross-step edges).",
+    "rule_strength": 0.55,
+    "disclaimer": "Deterministic graph patterns represent investigative heuristics and structural anomalies only. Detection of layering, smurfing, cycles, fan-in/fan-out hubs, or rapid transfers does NOT constitute proof of money laundering."
+   }
+  ],
+  "pattern_counts": {
+   "LAYERING": 1,
+   "SMURFING_STRUCTURING": 0,
+   "CIRCULAR_TRANSACTIONS": 0,
+   "FAN_IN": 0,
+   "FAN_OUT": 0,
+   "RAPID_TRANSFERS": 0
+  },
+  "truncated_by_complexity_guard": false,
+  "disclaimer": "Deterministic graph patterns represent investigative heuristics and structural anomalies only. Detection of layering, smurfing, cycles, fan-in/fan-out hubs, or rapid transfers does NOT constitute proof of money laundering.",
+  "complexity_notes": "Evaluated 3 transaction nodes and 2 directed edges with max_nodes_evaluated=150, max_cycle_length=4, max_chain_hops=5.",
+  "limitations": [
+   "Deterministic graph heuristics are investigative signals only and NOT proof of money laundering.",
+   "Evaluations are strictly bounded to the extracted causal k-hop subgraph (max_nodes_evaluated guard).",
+   "Cycle and layering DFS depth are capped (max_cycle_length / max_chain_hops) to prevent exponential runtime.",
+   "Benign domain behaviors (merchant settlements, exchange batch payouts) can match structural motifs."
+  ]
+ }
+}

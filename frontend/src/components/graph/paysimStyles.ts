@@ -6,6 +6,7 @@ export function buildPaySimElements(
   highlightedNodes: Set<string>,
   highlightedEdges: Set<string>,
 ): cytoscape.ElementDefinition[] {
+  const focal = payload.edges.find((edge) => edge.is_focal_record);
   const nodes: cytoscape.ElementDefinition[] = payload.nodes.map((node) => ({
     data: {
       id: node.account_id,
@@ -16,6 +17,8 @@ export function buildPaySimElements(
       out_degree_window: node.out_degree_window,
       total_sent_window: node.total_sent_window,
       total_received_window: node.total_received_window,
+      is_focal_account:
+        node.account_id === focal?.source_account || node.account_id === focal?.target_account ? "yes" : "no",
       is_pattern_hit: highlightedNodes.has(node.account_id) ? "yes" : "no",
     },
   }));
@@ -49,13 +52,13 @@ export const paysimStylesheet: cytoscape.StylesheetStyle[] = [
   {
     selector: "node",
     style: {
-      "background-color": "#0e7490",
-      "border-color": "#22d3ee",
+      "background-color": "#2f7bf6",
+      "border-color": "#ffffff",
       "border-width": 1.5,
-      color: "#f1f5f9",
+      color: "#334155",
       label: "data(label)",
       "font-size": 10,
-      "font-family": "JetBrains Mono, monospace",
+      "font-family": "Inter, Segoe UI, sans-serif",
       "text-valign": "bottom",
       "text-margin-y": 5,
       width: 28,
@@ -67,38 +70,38 @@ export const paysimStylesheet: cytoscape.StylesheetStyle[] = [
     selector: 'node[account_prefix = "M"]',
     style: {
       shape: "round-rectangle",
-      "background-color": "#b45309",
-      "border-color": "#fbbf24",
+      "background-color": "#f59542",
+      "border-color": "#ffffff",
     },
   },
   {
     selector: 'node[account_prefix = "UNKNOWN"]',
     style: {
       shape: "diamond",
-      "background-color": "#475569",
-      "border-color": "#94a3b8",
+      "background-color": "#94a3b8",
+      "border-color": "#ffffff",
     },
   },
   {
+    selector: 'node[is_focal_account = "yes"]',
+    style: { "background-color": "#e02f3f", width: 38, height: 38 },
+  },
+  {
     selector: 'node[is_pattern_hit = "yes"]',
-    style: {
-      "border-color": "#f43f5e",
-      "border-width": 3,
-      "background-color": "#881337",
-    },
+    style: { "border-color": "#7c3aed", "border-width": 4 },
   },
   {
     selector: "edge",
     style: {
       width: "data(thickness)",
-      "line-color": "#38bdf8",
-      "target-arrow-color": "#38bdf8",
+      "line-color": "#9db8dc",
+      "target-arrow-color": "#9db8dc",
       "target-arrow-shape": "triangle",
       "curve-style": "bezier",
       opacity: 0.72,
       "font-size": 8,
-      color: "#cbd5e1",
-      "text-background-color": "#091224",
+      color: "#334155",
+      "text-background-color": "#ffffff",
       "text-background-opacity": 0.85,
       "text-background-padding": "2px",
     },
@@ -106,28 +109,27 @@ export const paysimStylesheet: cytoscape.StylesheetStyle[] = [
   {
     selector: 'edge[is_pattern_hit = "yes"]',
     style: {
-      "line-color": "#fb7185",
-      "target-arrow-color": "#fb7185",
+      "line-color": "#7c3aed",
+      "target-arrow-color": "#7c3aed",
       opacity: 0.95,
     },
   },
   {
     selector: 'edge[is_focal_record = "yes"]',
     style: {
-      "line-color": "#f43f5e",
-      "target-arrow-color": "#f43f5e",
+      "line-color": "#e02f3f",
+      "target-arrow-color": "#e02f3f",
       width: 4.5,
       opacity: 1,
-      label: "data(label)",
     },
   },
   {
     selector: ":selected",
     style: {
-      "border-color": "#ffffff",
+      "border-color": "#0b244f",
       "border-width": 3,
-      "line-color": "#ffffff",
-      "target-arrow-color": "#ffffff",
+      "line-color": "#0b244f",
+      "target-arrow-color": "#0b244f",
       opacity: 1,
     },
   },

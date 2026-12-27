@@ -12,7 +12,7 @@ export function buildEllipticElements(
     return {
       data: {
         id: node.tx_id,
-        label: `tx:${node.tx_id} (t=${node.time_step})`,
+        label: node.tx_id,
         node_kind: node.node_kind,
         tx_id: node.tx_id,
         time_step: node.time_step,
@@ -49,14 +49,14 @@ export const ellipticStylesheet: cytoscape.StylesheetStyle[] = [
   {
     selector: "node",
     style: {
-      shape: "hexagon",
-      "background-color": "#3730a3",
-      "border-color": "#818cf8",
+      shape: "ellipse",
+      "background-color": "#2f7bf6",
+      "border-color": "#ffffff",
       "border-width": 1.8,
-      color: "#e0e7ff",
+      color: "#334155",
       label: "data(label)",
       "font-size": 9,
-      "font-family": "JetBrains Mono, monospace",
+      "font-family": "Inter, Segoe UI, sans-serif",
       "text-valign": "bottom",
       "text-margin-y": 5,
       width: "data(size)",
@@ -66,56 +66,53 @@ export const ellipticStylesheet: cytoscape.StylesheetStyle[] = [
   {
     selector: 'node[is_pattern_hit = "yes"]',
     style: {
-      "background-color": "#9a3412",
-      "border-color": "#fb923c",
-      "border-width": 2.8,
+      "border-color": "#7c3aed",
+      "border-width": 4,
     },
   },
   {
     selector: 'node[is_focal_record = "yes"]',
     style: {
-      "background-color": "#9f1239",
-      "border-color": "#fb7185",
-      "border-width": 3.5,
+      "background-color": "#e02f3f",
     },
   },
   {
     selector: "edge",
     style: {
       width: 2.2,
-      "line-color": "#6366f1",
-      "target-arrow-color": "#818cf8",
+      "line-color": "#9db8dc",
+      "target-arrow-color": "#9db8dc",
       "target-arrow-shape": "triangle",
       "curve-style": "bezier",
       opacity: 0.78,
       "font-size": 8,
-      color: "#a5b4fc",
+      color: "#334155",
     },
   },
   {
     selector: 'edge[is_cross_step = "yes"]',
     style: {
       "line-style": "dashed",
-      "line-color": "#a855f7",
-      "target-arrow-color": "#c084fc",
+      "line-color": "#f59542",
+      "target-arrow-color": "#f59542",
     },
   },
   {
     selector: 'edge[is_pattern_hit = "yes"]',
     style: {
       width: 3.4,
-      "line-color": "#fb923c",
-      "target-arrow-color": "#fb923c",
+      "line-color": "#7c3aed",
+      "target-arrow-color": "#7c3aed",
       opacity: 1,
     },
   },
   {
     selector: ":selected",
     style: {
-      "border-color": "#ffffff",
+      "border-color": "#0b244f",
       "border-width": 3,
-      "line-color": "#ffffff",
-      "target-arrow-color": "#ffffff",
+      "line-color": "#0b244f",
+      "target-arrow-color": "#0b244f",
       opacity: 1,
     },
   },
